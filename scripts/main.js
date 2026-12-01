@@ -19,6 +19,19 @@ const isV13 = () => (game.release?.generation ?? 12) >= 13;
 const t = (key, data) => data ? game.i18n.format(`RADIO.${key}`, data) : game.i18n.localize(`RADIO.${key}`);
 const serverNow = () => game.time?.serverTime ?? Date.now();
 
+/** Global GM override: while paused, every station is frozen and nobody hears the radio. */
+function pauseState() {
+  const value = game.settings.get(MODULE_ID, "pause");
+  return (value && typeof value === "object") ? value : { paused: false, since: 0 };
+}
+const isPaused = () => !!pauseState().paused;
+
+/** The moment the broadcast schedule is evaluated at — frozen while the radio is paused. */
+function broadcastNow() {
+  const state = pauseState();
+  return state.paused ? (state.since || serverNow()) : serverNow();
+}
+
 /* -------------------------------------------- */
 /*  Helpers                                     */
 /* -------------------------------------------- */
@@ -161,7 +174,7 @@ function totalDuration(station) {
  * What a station is broadcasting at a given moment.
  * @returns {{track: RadioTrack, offset: number, remaining: number, cycle: number, position: number}|null}
  */
-function nowPlaying(station, now = serverNow()) {
+function nowPlaying(station, now = broadcastNow()) {
   if (!station?.tracks?.length) return null;
   const total = totalDuration(station);
   if (total <= 0) return null;
@@ -181,7 +194,7 @@ function nowPlaying(station, now = serverNow()) {
   return null;
 }
 
-function upNext(station, np, now = serverNow()) {
+function upNext(station, np, now = broadcastNow()) {
   if (!np) return null;
   return nowPlaying(station, now + (np.remaining * 1000) + 5)?.track ?? null;
 }
@@ -391,7 +404,7 @@ class RadioPlayer {
   sync() {
     clearTimeout(this.#timer);
     const station = this.station;
-    if (!station || !canSee(station)) return this.stopAudio();
+    if (!station || !canSee(station) || isPaused()) return this.stopAudio();
     const np = nowPlaying(station);
     if (!np) return this.stopAudio();
 
@@ -483,6 +496,7 @@ function getContext() {
     tuned: tunedVisible,
     tunedId: player.stationId,
     lostSignal: !!player.stationId && !tunedVisible,
+    paused: isPaused(),
     dial: {
       min, max,
       ticks: Array.from({ length: max - min + 1 }, (_, i) => min + i).map(f => ({ f, pct: pct(f), major: f % 4 === 0 })),
@@ -547,10 +561,18 @@ function renderBody(ctx) {
     </li>`;
   }).join("") : `<li class="radio-empty">${esc(ctx.isGM ? t("NoStationsGM") : t("NoStations"))}</li>`;
 
+  const pauseBanner = ctx.paused ? `
+      <div class="radio-pause-banner">
+        <i class="fa-solid fa-circle-pause"></i>
+        <span>${esc(ctx.isGM ? t("PausedGM") : t("PausedByGM"))}</span>
+        ${ctx.isGM ? `<button type="button" data-radio-action="toggle-pause"><i class="fa-solid fa-play"></i> ${esc(t("Resume"))}</button>` : ""}
+      </div>` : "";
+
   return `
-  <div class="radio-stations-root">
+  <div class="radio-stations-root ${ctx.paused ? "is-paused" : ""}">
+    ${pauseBanner}
     <section class="radio-set" style="--radio-accent:${esc(accent)}">
-      <div class="radio-display ${tuned ? "on" : "off"}">
+      <div class="radio-display ${tuned ? "on" : "off"} ${ctx.paused ? "paused" : ""}">
         <div class="radio-display-top">
           <span class="radio-freq">${freqLabel}<small>MHz</small></span>
           <span class="radio-station-name">${stationLabel}</span>
@@ -582,6 +604,7 @@ function renderBody(ctx) {
     <ol class="radio-list">${list}</ol>
     ${ctx.isGM ? `
     <footer class="radio-footer">
+      ${ctx.paused ? "" : `<button type="button" data-radio-action="toggle-pause"><i class="fa-solid fa-pause"></i> ${esc(t("Pause"))}</button>`}
       <button type="button" data-radio-action="create"><i class="fa-solid fa-tower-broadcast"></i> ${esc(t("Create"))}</button>
     </footer>` : ""}
   </div>`;
@@ -591,7 +614,7 @@ function renderBody(ctx) {
 function tick() {
   const roots = document.querySelectorAll(".radio-stations-root");
   if (!roots.length) return;
-  const now = serverNow();
+  const now = broadcastNow();
   const cache = new Map();
   const np = id => {
     if (!cache.has(id)) {
@@ -640,6 +663,7 @@ function activateUI(root) {
       case "delete": return deleteStation(id);
       case "toggle-hidden": return toggleHidden(id);
       case "refresh": return refreshOne(id);
+      case "toggle-pause": return togglePause();
     }
   });
 
@@ -1022,23 +1046,87 @@ async function refreshOne(id) {
 }
 
 /* -------------------------------------------- */
-/*  Button in the Playlists (Music) tab         */
+/*  GM: global pause override                   */
+/* -------------------------------------------- */
+
+async function setPaused(paused) {
+  if (!game.user.isGM) return ui.notifications.warn(t("NoGM"));
+  if (paused === isPaused()) return;
+  if (paused) {
+    await game.settings.set(MODULE_ID, "pause", { paused: true, since: serverNow() });
+    ui.notifications.info(t("PausedNotice"));
+  }
+  else {
+    // Shift every broadcast by the length of the pause, so stations continue exactly where they were frozen.
+    const since = pauseState().since || serverNow();
+    const shift = Math.max(0, serverNow() - since);
+    const stations = foundry.utils.deepClone(getStations());
+    for (const st of stations) st.epoch = (st.epoch ?? 0) + shift;
+    if (stations.length) await setStations(stations);
+    await game.settings.set(MODULE_ID, "pause", { paused: false, since: 0 });
+    ui.notifications.info(t("ResumedNotice"));
+  }
+}
+
+function togglePause() {
+  return setPaused(!isPaused());
+}
+
+/** Blink the Radio tab icon for the GM while the radio is paused, as a reminder. */
+function updatePauseIndicators() {
+  const alert = game.user?.isGM && isPaused();
+  for (const el of document.querySelectorAll(`#sidebar [data-tab="${TAB}"]:not(section)`)) {
+    el.classList.toggle("radio-paused-alert", !!alert);
+  }
+  for (const el of document.querySelectorAll(".radio-stations-pause")) updatePauseButton(el);
+}
+
+function updatePauseButton(button) {
+  const paused = isPaused();
+  button.classList.toggle("is-paused", paused);
+  button.innerHTML = paused
+    ? `<i class="fa-solid fa-play"></i> ${esc(t("Resume"))}`
+    : `<i class="fa-solid fa-pause"></i> ${esc(t("Pause"))}`;
+  button.dataset.tooltip = paused ? t("ResumeHint") : t("PauseHint");
+}
+
+/* -------------------------------------------- */
+/*  Buttons in the Playlists (Music) tab        */
 /* -------------------------------------------- */
 
 function addPlaylistButton(app, html) {
   const root = html instanceof HTMLElement ? html : html?.[0];
-  if (!root || root.querySelector(".radio-stations-open")) return;
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "radio-stations-open";
-  button.innerHTML = `<i class="${ICON}"></i> ${esc(t("OpenRadio"))}`;
-  button.addEventListener("click", event => {
+  if (!root) return;
+  root.querySelector(".radio-stations-buttons")?.remove();
+
+  const wrap = document.createElement("div");
+  wrap.className = "radio-stations-buttons";
+
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "radio-stations-open";
+  open.innerHTML = `<i class="${ICON}"></i> ${esc(t("OpenRadio"))}`;
+  open.addEventListener("click", event => {
     event.preventDefault();
     activateRadioTab();
   });
+  wrap.append(open);
+
+  if (game.user.isGM) {
+    const pause = document.createElement("button");
+    pause.type = "button";
+    pause.className = "radio-stations-pause";
+    updatePauseButton(pause);
+    pause.addEventListener("click", event => {
+      event.preventDefault();
+      togglePause();
+    });
+    wrap.append(pause);
+  }
+
   const actions = root.querySelector(".directory-header .header-actions") ?? root.querySelector(".header-actions");
-  if (actions) actions.append(button);
-  else (root.querySelector(".directory-header") ?? root).prepend(button);
+  if (actions) actions.after(wrap);
+  else (root.querySelector(".directory-header") ?? root).prepend(wrap);
 }
 
 /* -------------------------------------------- */
@@ -1055,6 +1143,19 @@ Hooks.once("init", () => {
       orderCache.clear();
       player.sync();
       renderRadio();
+    }
+  });
+
+  game.settings.register(MODULE_ID, "pause", {
+    scope: "world",
+    config: false,
+    type: Object,
+    default: { paused: false, since: 0 },
+    onChange: () => {
+      player.currentKey = null;
+      player.sync();
+      renderRadio();
+      updatePauseIndicators();
     }
   });
 
@@ -1098,6 +1199,7 @@ Hooks.once("ready", () => {
 
   setInterval(tick, 1000);
   renderRadio();
+  updatePauseIndicators();
 });
 
 Hooks.on("globalPlaylistVolumeChanged", volume => {
@@ -1106,6 +1208,7 @@ Hooks.on("globalPlaylistVolumeChanged", volume => {
 });
 
 Hooks.on("renderPlaylistDirectory", addPlaylistButton);
+Hooks.on("renderSidebar", () => setTimeout(updatePauseIndicators, 0));
 
 // Who listens to what
 Hooks.on("updateUser", (user, changes) => {
@@ -1142,6 +1245,10 @@ Hooks.once("ready", () => {
     },
     refresh: () => refreshStations({ notify: true }),
     open: activateRadioTab,
+    pause: () => setPaused(true),
+    resume: () => setPaused(false),
+    togglePause,
+    isPaused,
     player
   };
 });

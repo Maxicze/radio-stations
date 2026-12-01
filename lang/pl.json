@@ -50,5 +50,14 @@
   "RADIO.BuiltEmpty": "Stacja {name}: w wybranych playlistach nie ma utworów do odtworzenia.",
   "RADIO.Skipped": "Nie udało się odczytać {count} utworów — pominięto je.",
   "RADIO.ClickToStart": "Kliknij gdziekolwiek, aby włączyć radio (przeglądarka blokuje autoodtwarzanie).",
-  "RADIO.NoGM": "Tylko MG może zmieniać stacje."
+  "RADIO.NoGM": "Tylko MG może zmieniać stacje.",
+
+  "RADIO.Pause": "Wstrzymaj radio",
+  "RADIO.Resume": "Wznów radio",
+  "RADIO.PauseHint": "Wstrzymaj radio dla wszystkich (np. gdy puszczasz własną muzykę w scenie). Stacje zamarzają i wznowią się od tego samego miejsca.",
+  "RADIO.ResumeHint": "Wznów radio dla wszystkich, od miejsca wstrzymania.",
+  "RADIO.PausedGM": "Radio wstrzymane dla wszystkich graczy.",
+  "RADIO.PausedByGM": "MG wstrzymał radio.",
+  "RADIO.PausedNotice": "Radio wstrzymane dla wszystkich.",
+  "RADIO.ResumedNotice": "Radio wznowione."
 }

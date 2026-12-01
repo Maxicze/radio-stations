@@ -430,10 +430,84 @@
   width: 100%;
 }
 
-/* ---------- Button in the Playlists tab ---------- */
+/* ---------- Buttons in the Playlists tab ---------- */
 
-.radio-stations-open {
-  flex: 1 1 100%;
+.radio-stations-buttons {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.radio-stations-buttons button {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.radio-stations-pause.is-paused {
+  border-color: #ff9d2e;
+  color: #ffcf7a;
+  animation: radio-pause-glow 1.2s ease-in-out infinite;
+}
+
+/* ---------- GM reminder: blinking Radio tab icon while paused ---------- */
+
+@keyframes radio-pause-blink {
+  0%, 100% { color: #ff9d2e; text-shadow: 0 0 8px #ff9d2e, 0 0 14px #ff6a00; opacity: 1; }
+  50% { color: inherit; text-shadow: none; opacity: 0.35; }
+}
+
+@keyframes radio-pause-glow {
+  0%, 100% { box-shadow: 0 0 6px #ff9d2e; }
+  50% { box-shadow: none; }
+}
+
+#sidebar .radio-paused-alert,
+#sidebar .radio-paused-alert i {
+  animation: radio-pause-blink 1.2s ease-in-out infinite;
+}
+
+/* ---------- Paused state inside the Radio tab ---------- */
+
+.radio-stations-root .radio-pause-banner {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #ff9d2e;
+  background: rgba(255, 157, 46, 0.15);
+  color: #ffcf7a;
+  font-weight: bold;
+}
+
+.radio-stations-root .radio-pause-banner > i {
+  animation: radio-pause-blink 1.2s ease-in-out infinite;
+}
+
+.radio-stations-root .radio-pause-banner span {
+  flex: 1;
+  min-width: 0;
+}
+
+.radio-stations-root .radio-pause-banner button {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.radio-stations-root .radio-display.paused {
+  opacity: 0.55;
+}
+
+.radio-stations-root .radio-footer {
+  display: flex;
+  gap: 4px;
+}
+
+.radio-stations-root .radio-footer button {
+  flex: 1;
+  width: auto;
 }
 
 /* ---------- Editor dialog ---------- */

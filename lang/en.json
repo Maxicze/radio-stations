@@ -50,5 +50,14 @@
   "RADIO.BuiltEmpty": "Station {name}: no playable tracks found in the selected playlists.",
   "RADIO.Skipped": "{count} tracks could not be read and were skipped.",
   "RADIO.ClickToStart": "Click anywhere to start the radio (browser autoplay block).",
-  "RADIO.NoGM": "Only the GM can change stations."
+  "RADIO.NoGM": "Only the GM can change stations.",
+
+  "RADIO.Pause": "Pause radio",
+  "RADIO.Resume": "Resume radio",
+  "RADIO.PauseHint": "Pause the radio for everyone (e.g. while you play your own music in a scene). Stations freeze and resume where they stopped.",
+  "RADIO.ResumeHint": "Resume the radio for everyone, from where it was paused.",
+  "RADIO.PausedGM": "Radio paused for all players.",
+  "RADIO.PausedByGM": "The GM has paused the radio.",
+  "RADIO.PausedNotice": "Radio paused for everyone.",
+  "RADIO.ResumedNotice": "Radio resumed."
 }

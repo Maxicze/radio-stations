@@ -15,6 +15,12 @@ tunes in to whichever station they want, independently of the others. Stations b
 3. Per-station buttons: show/hide for players, rebuild track list, edit, delete.
    When editing you can tick **Restart broadcast from the beginning**.
 
+### Pausing the radio for everyone
+
+Use **Pause radio** in the Playlists (Music) tab or at the bottom of the Radio tab when you want to play your own
+music in a scene. The radio goes silent for all players and every station freezes. While paused, the Radio tab icon
+**blinks for the GM** as a reminder. **Resume radio** brings it back for everyone, exactly where it stopped.
+
 Adding, removing, renaming or re-sorting sounds in a playlist updates the stations that use it automatically
 (the active GM's client reads the new tracks' lengths).
 
@@ -44,6 +50,9 @@ radio.off();               // turn the radio off
 radio.nowPlaying();        // what is playing on the current station
 radio.refresh();           // GM: rebuild all track lists
 radio.open();              // open the Radio tab
+radio.pause();             // GM: pause the radio for everyone
+radio.resume();            // GM: resume it where it stopped
+radio.togglePause();       // GM: toggle
 ```
 
 ---
@@ -54,3 +63,7 @@ Dodaje zakładkę **Radio** w pasku bocznym. MG tworzy stacje (nazwa, częstotli
 kolejność: po kolei lub losowo), a każdy gracz dostraja się do wybranej przez siebie stacji. Stacje nadają bez
 przerwy, w kółko — wszyscy słuchający tej samej stacji słyszą to samo w tym samym momencie. Głośność radia jest
 mnożona przez globalny suwak muzyki Foundry.
+
+**Wstrzymaj radio** (zakładka Playlisty lub dół zakładki Radio) wycisza radio wszystkim graczom i zamraża stacje —
+MG może puścić własną muzykę do sceny. Dopóki radio jest wstrzymane, ikona zakładki Radio **miga u MG**.
+**Wznów radio** przywraca je wszystkim dokładnie od miejsca wstrzymania.
