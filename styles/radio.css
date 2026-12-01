@@ -1,0 +1,473 @@
+/* ============================================
+   Radio Stations — sidebar tab
+   ============================================ */
+
+/* v12: our injected section must follow the sidebar tab visibility rules */
+#sidebar > #radio:not(.active) { display: none; }
+#sidebar > #radio.active { display: flex; }
+
+.radio-stations {
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.radio-stations-root {
+  --radio-panel: #14110d;
+  --radio-panel-edge: #3a3128;
+  --radio-lcd: #ffcf7a;
+  --radio-lcd-dim: rgba(255, 207, 122, 0.45);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 6px;
+  padding: 6px;
+  box-sizing: border-box;
+}
+
+/* ---------- Radio set (display + dial + controls) ---------- */
+
+.radio-stations-root .radio-set {
+  --radio-accent: #e8a33d;
+  flex: 0 0 auto;
+  background: linear-gradient(180deg, #2a231c 0%, #1a1611 100%);
+  border: 1px solid var(--radio-panel-edge);
+  border-radius: 8px;
+  padding: 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 6px rgba(0, 0, 0, 0.45);
+  color: #e9dfcf;
+}
+
+.radio-stations-root .radio-display {
+  background: var(--radio-panel);
+  border: 1px solid #000;
+  border-radius: 5px;
+  padding: 6px 8px;
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.8);
+  color: var(--radio-lcd);
+  font-family: "Courier New", ui-monospace, monospace;
+  text-shadow: 0 0 6px rgba(255, 190, 90, 0.35);
+}
+
+.radio-stations-root .radio-display.off {
+  color: var(--radio-lcd-dim);
+  text-shadow: none;
+}
+
+.radio-stations-root .radio-display-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.radio-stations-root .radio-freq {
+  font-size: 1.6em;
+  font-weight: bold;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.radio-stations-root .radio-freq small,
+.radio-stations-root .radio-item-freq small {
+  font-size: 0.5em;
+  margin-left: 2px;
+  opacity: 0.75;
+}
+
+.radio-stations-root .radio-station-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  text-transform: uppercase;
+  font-size: 0.95em;
+}
+
+.radio-stations-root .radio-now {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+  font-size: 0.85em;
+  min-width: 0;
+}
+
+.radio-stations-root .radio-now-label {
+  flex: 0 0 auto;
+  opacity: 0.6;
+  text-transform: uppercase;
+  font-size: 0.8em;
+}
+
+.radio-stations-root .radio-marquee {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.radio-stations-root .radio-progress {
+  margin-top: 5px;
+  height: 3px;
+  background: rgba(255, 207, 122, 0.15);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.radio-stations-root .radio-progress-bar {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--radio-accent);
+  box-shadow: 0 0 6px var(--radio-accent);
+  transition: width 1s linear;
+}
+
+.radio-stations-root .radio-times {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 0.75em;
+  opacity: 0.8;
+}
+
+.radio-stations-root .radio-next {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0.75;
+}
+
+/* ---------- Dial ---------- */
+
+.radio-stations-root .radio-dial {
+  margin: 8px 2px 4px;
+  padding: 0 6px;
+}
+
+.radio-stations-root .radio-scale {
+  position: relative;
+  height: 30px;
+  border-bottom: 1px solid rgba(233, 223, 207, 0.35);
+}
+
+.radio-stations-root .radio-tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 5px;
+  background: rgba(233, 223, 207, 0.35);
+  transform: translateX(-0.5px);
+}
+
+.radio-stations-root .radio-tick.major {
+  height: 9px;
+  background: rgba(233, 223, 207, 0.65);
+}
+
+.radio-stations-root .radio-tick em {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.65em;
+  font-style: normal;
+  color: rgba(233, 223, 207, 0.6);
+}
+
+.radio-stations-root .radio-marker {
+  --radio-accent: #e8a33d;
+  position: absolute;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  line-height: 0;
+  border-radius: 50%;
+  border: 2px solid #1a1611;
+  background: var(--radio-accent);
+  transform: translateX(-50%);
+  cursor: pointer;
+  z-index: 2;
+  box-shadow: none;
+}
+
+.radio-stations-root .radio-marker:hover,
+.radio-stations-root .radio-marker.active {
+  box-shadow: 0 0 0 2px var(--radio-accent), 0 0 8px var(--radio-accent);
+}
+
+.radio-stations-root .radio-needle {
+  position: absolute;
+  top: 0;
+  bottom: -6px;
+  width: 2px;
+  background: #ff3b2f;
+  box-shadow: 0 0 6px #ff3b2f;
+  transform: translateX(-1px);
+  transition: left 0.35s ease-out;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* ---------- Controls ---------- */
+
+.radio-stations-root .radio-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.radio-stations-root .radio-btn {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  line-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #2f2821;
+  border: 1px solid #4a3f33;
+  border-radius: 4px;
+  color: #e9dfcf;
+  cursor: pointer;
+}
+
+.radio-stations-root .radio-btn i { margin: 0; }
+
+.radio-stations-root .radio-btn:hover {
+  background: #3b3229;
+  box-shadow: 0 0 4px var(--radio-accent);
+}
+
+.radio-stations-root .radio-power.on {
+  color: #7dff8a;
+  text-shadow: 0 0 6px #4cff5e;
+}
+
+.radio-stations-root .radio-volume {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-left: 6px;
+  color: #e9dfcf;
+}
+
+.radio-stations-root .radio-volume input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  accent-color: var(--radio-accent);
+}
+
+/* ---------- Station list ---------- */
+
+.radio-stations-root .radio-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0 2px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.radio-stations-root .radio-item {
+  --radio-accent: #e8a33d;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 6px 6px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 4px solid var(--radio-accent);
+  background: rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.radio-stations-root .radio-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.radio-stations-root .radio-item.active {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px var(--radio-accent);
+}
+
+.radio-stations-root .radio-item.is-hidden {
+  opacity: 0.6;
+}
+
+.radio-stations-root .radio-item-freq {
+  flex: 0 0 auto;
+  min-width: 52px;
+  font-family: "Courier New", ui-monospace, monospace;
+  font-weight: bold;
+  font-size: 1.15em;
+  color: var(--radio-accent);
+  line-height: 1.3;
+}
+
+.radio-stations-root .radio-item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.radio-stations-root .radio-item-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: bold;
+  min-width: 0;
+}
+
+.radio-stations-root .radio-item-name > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.radio-stations-root .radio-live {
+  flex: 0 0 auto;
+  font-size: 0.7em;
+  font-weight: bold;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--radio-accent);
+  color: #111;
+}
+
+.radio-stations-root .radio-item-track,
+.radio-stations-root .radio-item-meta {
+  font-size: 0.8em;
+  opacity: 0.8;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.radio-stations-root .radio-item-meta {
+  display: flex;
+  flex-direction: column;
+  opacity: 0.6;
+}
+
+.radio-stations-root .radio-item-playlists {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.radio-stations-root .radio-listeners {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.radio-stations-root .radio-listener {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid #888;
+  object-fit: cover;
+  background: #000;
+}
+
+.radio-stations-root .radio-item-gm {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, 18px);
+  gap: 4px;
+  font-size: 0.85em;
+}
+
+.radio-stations-root .radio-item-gm a {
+  text-align: center;
+  opacity: 0.7;
+}
+
+.radio-stations-root .radio-item-gm a:hover {
+  opacity: 1;
+  text-shadow: 0 0 6px var(--radio-accent);
+}
+
+.radio-stations-root .radio-empty {
+  padding: 12px 6px;
+  text-align: center;
+  font-style: italic;
+  opacity: 0.7;
+}
+
+.radio-stations-root .radio-footer {
+  flex: 0 0 auto;
+}
+
+.radio-stations-root .radio-footer button {
+  width: 100%;
+}
+
+/* ---------- Button in the Playlists tab ---------- */
+
+.radio-stations-open {
+  flex: 1 1 100%;
+}
+
+/* ---------- Editor dialog ---------- */
+
+.radio-stations-editor fieldset {
+  margin-top: 6px;
+}
+
+.radio-stations-editor .radio-playlist-list {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.radio-stations-editor .radio-playlist-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.radio-stations-editor .radio-playlist-option span {
+  flex: 1;
+}
+
+.radio-stations-editor .radio-playlist-option small {
+  opacity: 0.6;
+}
+
+.radio-stations-editor .form-fields input[type="number"],
+.radio-stations-editor .form-fields input[type="text"] {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
