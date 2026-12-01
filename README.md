@@ -21,8 +21,11 @@ The **Radio configuration** button at the bottom of the Radio tab opens a separa
 
 - **Look & overlay** — the style used by everyone (*Neon (cyber)*, *Car display*, *Terminal*, *Classic (amber)*) and
   the **on-screen radio overlay**: a small radio display for everyone tuned in, with frequency, station, track,
-  progress and a scrolling **info bar**. Each player can drag, minimise or hide it (and bring it back with the screen
-  button in the Radio tab). Changing station plays a short "tuning" glitch.
+  progress and a scrolling **info bar**. It has three sizes (− / +): a minimised bar, the compact display, and the
+  full radio with the station dots on the dial, arrows and volume. Each player can drag or hide it (and bring it back
+  with the screen button in the Radio tab). Changing station plays a short "tuning" glitch.
+- **Players see the station list** — when off, players have no list in the Radio tab and must find stations with the
+  arrows or the dots on the dial, like turning a real radio knob. Players never see track counts or total length.
 - **Players** — **Switch all players** to a station, also those with the radio off (e.g. they walk into a room where a
   radio is playing). Players who had it off hear it at the set volume (default 20 %); those already listening keep
   their volume (but at least that much). **Turn radio off for everyone** ends the scene. Also available per station

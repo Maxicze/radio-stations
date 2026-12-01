@@ -79,8 +79,6 @@
   "RADIO.Expired": "wygasł",
   "RADIO.ToggleHud": "Pokaż / ukryj radio na ekranie",
   "RADIO.HudHide": "Ukryj nakładkę",
-  "RADIO.HudMinimize": "Zwiń",
-  "RADIO.HudExpand": "Rozwiń",
   "RADIO.HudDrag": "Przeciągnij, aby przesunąć",
   "RADIO.HudHiddenNotice": "Nakładka radia ukryta. Włączysz ją z powrotem przyciskiem ekranu w zakładce Radio.",
   "RADIO.LookSection": "Wygląd i nakładka",
@@ -112,5 +110,10 @@
   "RADIO.MoveDown": "W dół",
   "RADIO.ToQueue": "Przenieś na koniec kolejki",
   "RADIO.OnAir": "Na antenie",
-  "RADIO.ClearExpired": "Usuń wygasłe ({count})"
+  "RADIO.ClearExpired": "Usuń wygasłe ({count})",
+  "RADIO.ShowList": "Gracze widzą listę stacji w zakładce Radio",
+  "RADIO.ShowListHint": "Gdy wyłączone, gracze znajdują stacje tylko strzałkami albo kropkami na skali — jak kręcąc gałką prawdziwego radia.",
+  "RADIO.ListHiddenHint": "Przeszukaj eter: użyj strzałek albo kropek na skali powyżej.",
+  "RADIO.HudSmaller": "Mniejsze",
+  "RADIO.HudBigger": "Większe"
 }

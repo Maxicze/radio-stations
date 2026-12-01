@@ -90,6 +90,7 @@ function getConfig() {
     skin: SKINS.includes(cfg.skin) ? cfg.skin : DEFAULT_SKIN,
     overlay: cfg.overlay !== false,
     queueAuto: cfg.queueAuto !== false,
+    showList: cfg.showList !== false,
     forceVolume: Number.isFinite(forceVolume) ? Math.min(100, Math.max(0, forceVolume)) : 20
   };
 }
@@ -615,7 +616,11 @@ function getContext() {
   };
 }
 
-function renderBody(ctx) {
+/**
+ * The radio set: display (with info bar), dial with station dots and controls.
+ * Used at the top of the Radio tab and in the large on-screen overlay.
+ */
+function renderRadioSet(ctx, { overlay = false } = {}) {
   const tuned = ctx.tuned;
   const accent = tuned?.color || DEFAULT_COLORS[0];
   const freqLabel = tuned ? fmtFreq(tuned.frequency) : "--.-";
@@ -628,52 +633,11 @@ function renderBody(ctx) {
       data-radio-action="tune" data-station-id="${s.id}" data-tooltip="${esc(s.freq)} — ${esc(s.name)}" aria-label="${esc(s.name)}"></button>`).join("");
   const needle = ctx.dial.needle === null ? "" : `<span class="radio-needle" style="left:${ctx.dial.needle}%"></span>`;
 
-  const list = ctx.stations.length ? ctx.stations.map(s => {
-    const people = s.listeners.map(u => `
-      <img class="radio-listener" src="${esc(u.avatar || "icons/svg/mystery-man.svg")}" style="border-color:${esc(userColor(u))}"
-        data-tooltip="${esc(u.name)}" alt="${esc(u.name)}">`).join("");
-    const gm = ctx.isGM ? `
-      <div class="radio-item-gm">
-        <a data-radio-action="force-tune" data-station-id="${s.id}" data-tooltip="${esc(t("ForceTuneStation"))}"><i class="fa-solid fa-tower-cell"></i></a>
-        <a data-radio-action="toggle-hidden" data-station-id="${s.id}" data-tooltip="${esc(t("ToggleVisible"))}"><i class="fa-solid ${s.hidden ? "fa-eye-slash" : "fa-eye"}"></i></a>
-        <a data-radio-action="refresh" data-station-id="${s.id}" data-tooltip="${esc(t("Refresh"))}"><i class="fa-solid fa-rotate"></i></a>
-        <a data-radio-action="edit" data-station-id="${s.id}" data-tooltip="${esc(t("Edit"))}"><i class="fa-solid fa-pen-to-square"></i></a>
-        <a data-radio-action="delete" data-station-id="${s.id}" data-tooltip="${esc(t("Delete"))}"><i class="fa-solid fa-trash"></i></a>
-      </div>` : "";
-    return `
-    <li class="radio-item ${s.active ? "active" : ""} ${s.hidden ? "is-hidden" : ""}" data-radio-action="tune" data-station-id="${s.id}" style="--radio-accent:${esc(s.color)}">
-      <div class="radio-item-freq">${esc(s.freq)}<small>MHz</small></div>
-      <div class="radio-item-body">
-        <div class="radio-item-name">
-          ${s.hidden ? `<i class="fa-solid fa-eye-slash" data-tooltip="${esc(t("Hidden"))}"></i>` : ""}
-          <span>${esc(s.name)}</span>
-          ${s.active ? `<span class="radio-live">${esc(t("TunedIn"))}</span>` : ""}
-        </div>
-        <div class="radio-item-track"><i class="fa-solid fa-music"></i> <span data-live="item-track" data-station-id="${s.id}"></span></div>
-        <div class="radio-item-meta">
-          <span>${esc(t("Tracks", { count: s.trackCount }))} · ${esc(s.total)} · ${esc(s.orderLabel)}</span>
-          ${ctx.isGM && s.playlistNames ? `<span class="radio-item-playlists"><i class="fa-solid fa-list"></i> ${esc(s.playlistNames)}</span>` : ""}
-        </div>
-        ${people ? `<div class="radio-listeners">${people}</div>` : ""}
-      </div>
-      ${gm}
-    </li>`;
-  }).join("") : `<li class="radio-empty">${esc(ctx.isGM ? t("NoStationsGM") : t("NoStations"))}</li>`;
-
-  const pauseBanner = ctx.paused ? `
-      <div class="radio-pause-banner">
-        <i class="fa-solid fa-circle-pause"></i>
-        <span>${esc(ctx.isGM ? t("PausedGM") : t("PausedByGM"))}</span>
-        ${ctx.isGM ? `<button type="button" data-radio-action="toggle-pause"><i class="fa-solid fa-play"></i> ${esc(t("Resume"))}</button>` : ""}
-      </div>` : "";
-
-  const hudToggle = ctx.config.overlay ? `
+  const hudToggle = (ctx.config.overlay && !overlay) ? `
         <button type="button" class="radio-btn radio-hud-toggle ${ctx.hudHidden ? "" : "on"}" data-radio-action="toggle-hud"
           data-tooltip="${esc(t("ToggleHud"))}" aria-label="${esc(t("ToggleHud"))}"><i class="fa-solid fa-display"></i></button>` : "";
 
   return `
-  <div class="radio-stations-root radio-live-root radio-skin-${ctx.config.skin} ${ctx.paused ? "is-paused" : ""}">
-    ${pauseBanner}
     <section class="radio-set" style="--radio-accent:${esc(accent)}">
       <div class="radio-display ${tuned ? "on" : "off"} ${ctx.paused ? "paused" : ""}">
         <div class="radio-display-top">
@@ -705,7 +669,56 @@ function renderBody(ctx) {
           <input type="range" min="0" max="1" step="0.01" value="${ctx.volume}" data-radio-input="volume" aria-label="${esc(t("Volume"))}">
         </label>
       </div>
-    </section>
+    </section>`;
+}
+
+function renderBody(ctx) {
+  const showList = ctx.isGM || ctx.config.showList;
+  const list = !showList
+    ? `<li class="radio-empty radio-list-hidden"><i class="fa-solid fa-satellite-dish"></i> ${esc(t("ListHiddenHint"))}</li>`
+    : ctx.stations.length ? ctx.stations.map(s => {
+    const people = s.listeners.map(u => `
+      <img class="radio-listener" src="${esc(u.avatar || "icons/svg/mystery-man.svg")}" style="border-color:${esc(userColor(u))}"
+        data-tooltip="${esc(u.name)}" alt="${esc(u.name)}">`).join("");
+    const gm = ctx.isGM ? `
+      <div class="radio-item-gm">
+        <a data-radio-action="force-tune" data-station-id="${s.id}" data-tooltip="${esc(t("ForceTuneStation"))}"><i class="fa-solid fa-tower-cell"></i></a>
+        <a data-radio-action="toggle-hidden" data-station-id="${s.id}" data-tooltip="${esc(t("ToggleVisible"))}"><i class="fa-solid ${s.hidden ? "fa-eye-slash" : "fa-eye"}"></i></a>
+        <a data-radio-action="refresh" data-station-id="${s.id}" data-tooltip="${esc(t("Refresh"))}"><i class="fa-solid fa-rotate"></i></a>
+        <a data-radio-action="edit" data-station-id="${s.id}" data-tooltip="${esc(t("Edit"))}"><i class="fa-solid fa-pen-to-square"></i></a>
+        <a data-radio-action="delete" data-station-id="${s.id}" data-tooltip="${esc(t("Delete"))}"><i class="fa-solid fa-trash"></i></a>
+      </div>` : "";
+    return `
+    <li class="radio-item ${s.active ? "active" : ""} ${s.hidden ? "is-hidden" : ""}" data-radio-action="tune" data-station-id="${s.id}" style="--radio-accent:${esc(s.color)}">
+      <div class="radio-item-freq">${esc(s.freq)}<small>MHz</small></div>
+      <div class="radio-item-body">
+        <div class="radio-item-name">
+          ${s.hidden ? `<i class="fa-solid fa-eye-slash" data-tooltip="${esc(t("Hidden"))}"></i>` : ""}
+          <span>${esc(s.name)}</span>
+          ${s.active ? `<span class="radio-live">${esc(t("TunedIn"))}</span>` : ""}
+        </div>
+        <div class="radio-item-track"><i class="fa-solid fa-music"></i> <span data-live="item-track" data-station-id="${s.id}"></span></div>
+        <div class="radio-item-meta">
+          <span>${ctx.isGM ? `${esc(t("Tracks", { count: s.trackCount }))} · ${esc(s.total)} · ` : ""}${esc(s.orderLabel)}</span>
+          ${ctx.isGM && s.playlistNames ? `<span class="radio-item-playlists"><i class="fa-solid fa-list"></i> ${esc(s.playlistNames)}</span>` : ""}
+        </div>
+        ${people ? `<div class="radio-listeners">${people}</div>` : ""}
+      </div>
+      ${gm}
+    </li>`;
+  }).join("") : `<li class="radio-empty">${esc(ctx.isGM ? t("NoStationsGM") : t("NoStations"))}</li>`;
+
+  const pauseBanner = ctx.paused ? `
+      <div class="radio-pause-banner">
+        <i class="fa-solid fa-circle-pause"></i>
+        <span>${esc(ctx.isGM ? t("PausedGM") : t("PausedByGM"))}</span>
+        ${ctx.isGM ? `<button type="button" data-radio-action="toggle-pause"><i class="fa-solid fa-play"></i> ${esc(t("Resume"))}</button>` : ""}
+      </div>` : "";
+
+  return `
+  <div class="radio-stations-root radio-live-root radio-skin-${ctx.config.skin} ${ctx.paused ? "is-paused" : ""}">
+    ${pauseBanner}
+    ${renderRadioSet(ctx)}
     <ol class="radio-list">${list}</ol>
     ${ctx.isGM ? `
     <footer class="radio-footer">
@@ -781,6 +794,11 @@ function renderConfigWindow() {
           <span>${esc(t("Overlay"))}</span>
         </label>
         <p class="rc-hint">${esc(t("OverlayHint"))}</p>
+        <label class="rc-field rc-check">
+          <input type="checkbox" data-radio-config="showList" ${cfg.showList ? "checked" : ""}>
+          <span>${esc(t("ShowList"))}</span>
+        </label>
+        <p class="rc-hint">${esc(t("ShowListHint"))}</p>
       </section>
 
       <section class="rc-section">
@@ -1190,7 +1208,12 @@ function activateUI(root) {
       case "hud-hide":
         ui.notifications.info(t("HudHiddenNotice"));
         return game.settings.set(MODULE_ID, "hudHidden", true);
-      case "hud-min": return game.settings.set(MODULE_ID, "hudMinimized", !game.settings.get(MODULE_ID, "hudMinimized"));
+      case "hud-smaller":
+      case "hud-bigger": {
+        const index = HUD_SIZES.indexOf(hudSize()) + (target.dataset.radioAction === "hud-bigger" ? 1 : -1);
+        if ((index < 0) || (index >= HUD_SIZES.length)) return;
+        return game.settings.set(MODULE_ID, "hudSize", HUD_SIZES[index]);
+      }
       case "open-config": return openConfigWindow();
       case "add-now": return addMessagesFromUI(target, false);
       case "add-queue": return addMessagesFromUI(target, true);
@@ -1393,6 +1416,14 @@ function onV12ChangeTab(app) {
 /*  On-screen overlay (HUD)                     */
 /* -------------------------------------------- */
 
+/** Overlay sizes, smallest first: minimised bar, compact display, the full radio set with station dots. */
+const HUD_SIZES = ["min", "normal", "large"];
+
+function hudSize() {
+  const value = game.settings.get(MODULE_ID, "hudSize");
+  return HUD_SIZES.includes(value) ? value : "normal";
+}
+
 const hud = {
   /** @type {HTMLElement|null} */
   el: null,
@@ -1420,9 +1451,10 @@ const hud = {
     const el = this.el;
     const cfg = getConfig();
     const station = canSee(player.station) ? player.station : null;
-    const minimized = !!game.settings.get(MODULE_ID, "hudMinimized");
-    const classes = ["radio-hud", "radio-live-root", `radio-skin-${cfg.skin}`];
-    if (minimized) classes.push("minimized");
+    const size = hudSize();
+    const sizeIndex = HUD_SIZES.indexOf(size);
+    const classes = ["radio-hud", "radio-live-root", `radio-skin-${cfg.skin}`, `size-${size}`];
+    if (size === "min") classes.push("minimized");
     if (isPaused()) classes.push("is-paused");
     if (!station) classes.push("no-signal");
     if (Date.now() < this.flashUntil) classes.push("tuning");
@@ -1433,8 +1465,19 @@ const hud = {
     const freq = station ? fmtFreq(station.frequency) : "--.-";
     const name = station ? station.name : t("NoSignal");
     const eq = Array.from({ length: 7 }, () => "<i></i>").join("");
-    el.innerHTML = `
-      <div class="radio-hud-frame">
+    const large = size === "large";
+    const sizeButtons = `
+            <a data-radio-action="hud-smaller" class="${sizeIndex === 0 ? "disabled" : ""}" data-tooltip="${esc(t("HudSmaller"))}"><i class="fa-solid fa-minus"></i></a>
+            <a data-radio-action="hud-bigger" class="${sizeIndex === HUD_SIZES.length - 1 ? "disabled" : ""}" data-tooltip="${esc(t("HudBigger"))}"><i class="fa-solid fa-plus"></i></a>`;
+    const head = large ? `
+        <div class="radio-hud-head radio-hud-handle" data-tooltip="${esc(t("HudDrag"))}">
+          <span class="radio-hud-title"><i class="${ICON}"></i> ${esc(t("Title"))}</span>
+          <span class="radio-hud-eq">${isPaused() ? `<i class="fa-solid fa-pause radio-hud-pause"></i>` : eq}</span>
+          <span class="radio-hud-buttons">
+            ${sizeButtons}
+            <a data-radio-action="hud-hide" data-tooltip="${esc(t("HudHide"))}"><i class="fa-solid fa-xmark"></i></a>
+          </span>
+        </div>` : `
         <div class="radio-hud-head radio-hud-handle" data-tooltip="${esc(t("HudDrag"))}">
           <span class="radio-hud-freq">${freq}<small>FM</small></span>
           <span class="radio-hud-name">${esc(name)}</span>
@@ -1442,10 +1485,23 @@ const hud = {
           <span class="radio-hud-buttons">
             <a data-radio-action="seek-prev" data-tooltip="${esc(t("SeekPrev"))}"><i class="fa-solid fa-backward-step"></i></a>
             <a data-radio-action="seek-next" data-tooltip="${esc(t("SeekNext"))}"><i class="fa-solid fa-forward-step"></i></a>
-            <a data-radio-action="hud-min" data-tooltip="${esc(t(minimized ? "HudExpand" : "HudMinimize"))}"><i class="fa-solid ${minimized ? "fa-up-right-and-down-left-from-center" : "fa-minus"}"></i></a>
+            ${sizeButtons}
             <a data-radio-action="hud-hide" data-tooltip="${esc(t("HudHide"))}"><i class="fa-solid fa-xmark"></i></a>
           </span>
-        </div>
+        </div>`;
+    if (large) {
+      el.innerHTML = `
+      <div class="radio-hud-frame">
+        ${head}
+        <div class="radio-stations-root radio-hud-large radio-skin-${cfg.skin}">${renderRadioSet(getContext(), { overlay: true })}</div>
+      </div>`;
+      this._position();
+      tick();
+      return;
+    }
+    el.innerHTML = `
+      <div class="radio-hud-frame">
+        ${head}
         <div class="radio-hud-body">
           <div class="radio-hud-track"><i class="fa-solid fa-music"></i><span data-live="track"></span></div>
           <div class="radio-ticker" data-live="ticker"><div class="radio-ticker-track"></div></div>
@@ -1897,11 +1953,11 @@ Hooks.once("init", () => {
     onChange: () => renderRadio()
   });
 
-  game.settings.register(MODULE_ID, "hudMinimized", {
+  game.settings.register(MODULE_ID, "hudSize", {
     scope: "client",
     config: false,
-    type: Boolean,
-    default: false,
+    type: String,
+    default: "normal",
     onChange: () => renderRadio()
   });
 

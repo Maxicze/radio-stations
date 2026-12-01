@@ -79,8 +79,6 @@
   "RADIO.Expired": "expired",
   "RADIO.ToggleHud": "Show / hide the on-screen radio",
   "RADIO.HudHide": "Hide overlay",
-  "RADIO.HudMinimize": "Minimise",
-  "RADIO.HudExpand": "Expand",
   "RADIO.HudDrag": "Drag to move",
   "RADIO.HudHiddenNotice": "Radio overlay hidden. Turn it back on with the screen button in the Radio tab.",
   "RADIO.LookSection": "Look & overlay",
@@ -112,5 +110,10 @@
   "RADIO.MoveDown": "Move down",
   "RADIO.ToQueue": "Move to the end of the queue",
   "RADIO.OnAir": "On air",
-  "RADIO.ClearExpired": "Remove expired ({count})"
+  "RADIO.ClearExpired": "Remove expired ({count})",
+  "RADIO.ShowList": "Players see the station list in the Radio tab",
+  "RADIO.ShowListHint": "When off, players find stations only with the arrows or the dots on the dial — like turning a real radio knob.",
+  "RADIO.ListHiddenHint": "Search the airwaves: use the arrows or the dots on the dial above.",
+  "RADIO.HudSmaller": "Smaller",
+  "RADIO.HudBigger": "Bigger"
 }
