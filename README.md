@@ -15,6 +15,26 @@ tunes in to whichever station they want, independently of the others. Stations b
 3. Per-station buttons: show/hide for players, rebuild track list, edit, delete.
    When editing you can tick **Restart broadcast from the beginning**.
 
+### Radio configuration window
+
+The **Radio configuration** button at the bottom of the Radio tab opens a separate window:
+
+- **Look & overlay** — the style used by everyone (*Neon (cyber)*, *Car display*, *Terminal*, *Classic (amber)*) and
+  the **on-screen radio overlay**: a small radio display for everyone tuned in, with frequency, station, track,
+  progress and a scrolling **info bar**. Each player can drag, minimise or hide it (and bring it back with the screen
+  button in the Radio tab). Changing station plays a short "tuning" glitch.
+- **Players** — **Switch all players** to a station, also those with the radio off (e.g. they walk into a room where a
+  radio is playing). Players who had it off hear it at the set volume (default 20 %); those already listening keep
+  their volume (but at least that much). **Turn radio off for everyone** ends the scene. Also available per station
+  (tower icon) in the Radio tab. Shows who listens to what.
+- **Add messages** — your own news from the world, **one per line**, so you can add several at once. Pick the station
+  (or all) and the duration in minutes (0 = no limit), then **On air now** or **Add to queue**.
+- **On air** — messages repeating in the info bars with a live countdown; edit, restart, move back to the queue or
+  delete. Expired ones stay greyed out until you clear them.
+- **Queue** — prepared messages waiting their turn. With **Play one after another automatically** the next one goes on
+  air when the previous queued message expires (needs a GM online); otherwise they wait until you press ▶. Reorder
+  with the arrows.
+
 ### Pausing the radio for everyone
 
 Use **Pause radio** in the Playlists (Music) tab or at the bottom of the Radio tab when you want to play your own
@@ -53,6 +73,15 @@ radio.open();              // open the Radio tab
 radio.pause();             // GM: pause the radio for everyone
 radio.resume();            // GM: resume it where it stopped
 radio.togglePause();       // GM: toggle
+radio.addMessage("Curfew in the Old Town", 15);   // GM: info-bar message for 15 minutes (all stations)
+radio.addMessages(["News 1", "News 2"], { minutes: 5 });   // several at once
+radio.queueMessages(["Later 1", "Later 2"], { minutes: 3 }); // into the queue
+radio.startNextInQueue();  // GM: put the next queued message on air
+radio.switchAllPlayers(stationId);  // GM: tune every player in (radio-off players at the set volume)
+radio.switchAllPlayersOff();        // GM: turn the radio off for everyone
+radio.openConfig();        // GM: open the configuration window
+radio.messages();          // list of info-bar messages
+radio.setSkin("car");      // GM: "neon" | "car" | "terminal" | "classic"
 ```
 
 ---
@@ -63,6 +92,12 @@ Dodaje zakładkę **Radio** w pasku bocznym. MG tworzy stacje (nazwa, częstotli
 kolejność: po kolei lub losowo), a każdy gracz dostraja się do wybranej przez siebie stacji. Stacje nadają bez
 przerwy, w kółko — wszyscy słuchający tej samej stacji słyszą to samo w tym samym momencie. Głośność radia jest
 mnożona przez globalny suwak muzyki Foundry.
+
+**Konfiguracja radia** (przycisk na dole zakładki Radio, tylko MG) otwiera osobne okno: wygląd radia (Neon,
+Wyświetlacz samochodowy, Terminal, Klasyczny) i nakładka na ekranie graczy; **przełączenie wszystkich graczy** na
+stację — także tych z wyłączonym radiem, którzy usłyszą je cicho (domyślnie 20%), jak radio grające w pomieszczeniu;
+**komunikaty** ze świata (kilka naraz, jeden na linię) z czasem trwania w minutach oraz **kolejka** gotowych
+komunikatów, które wchodzą na antenę po sobie automatycznie albo czekają, aż MG je włączy.
 
 **Wstrzymaj radio** (zakładka Playlisty lub dół zakładki Radio) wycisza radio wszystkim graczom i zamraża stacje —
 MG może puścić własną muzykę do sceny. Dopóki radio jest wstrzymane, ikona zakładki Radio **miga u MG**.

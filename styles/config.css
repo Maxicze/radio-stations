@@ -1,0 +1,227 @@
+/* ============================================
+   Radio Stations — GM configuration window
+   ============================================ */
+
+#radio-stations-config .window-content {
+  padding: 0;
+  overflow-y: auto;
+}
+
+.rc-root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+}
+
+.rc-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.rc-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.rc-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  padding: 0 0 4px;
+  font-size: 1.05em;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.3);
+}
+
+.rc-count {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: rgba(127, 127, 127, 0.35);
+  font-size: 0.8em;
+  text-align: center;
+}
+
+.rc-spacer { flex: 1; }
+
+.rc-hint {
+  margin: 0;
+  font-size: 0.82em;
+  opacity: 0.75;
+  line-height: 1.35;
+}
+
+.rc-muted { opacity: 0.6; font-style: italic; }
+
+.rc-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rc-field > span:first-child { flex: 1; }
+.rc-field select { flex: 1.4; min-width: 0; }
+
+.rc-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: normal;
+  font-size: 0.9em;
+}
+
+.rc-check input { margin: 0; flex: 0 0 auto; }
+
+.rc-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.rc-inline input[type="number"] { width: 58px; text-align: center; }
+
+.rc-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.rc-buttons button { flex: 1; }
+
+.rc-listeners {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 0.8em;
+}
+
+.rc-user {
+  padding: 1px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--user-color, #888);
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.rc-new-text {
+  width: 100%;
+  min-height: 80px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.rc-new-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rc-new-row select { max-width: 220px; }
+.rc-new-row button { flex: 0 0 auto; width: auto; }
+
+.rc-small {
+  flex: 0 0 auto;
+  width: auto;
+  font-size: 0.8em;
+  line-height: 1.6;
+  padding: 0 8px;
+}
+
+.rc-queue-mode { font-size: 0.82em; }
+
+.rc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rc-message {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 150px 74px auto;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(127, 127, 127, 0.3);
+  border-left: 4px solid #ff9d2e;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.rc-message.on-air { border-left-color: #4cd964; }
+.rc-message.expired { border-left-color: #777; opacity: 0.55; }
+.rc-message.queued { border-left-color: #4fc3f7; }
+
+.rc-dot {
+  width: 10px;
+  height: 10px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: #777;
+}
+
+.rc-message.on-air .rc-dot {
+  background: #4cd964;
+  box-shadow: 0 0 6px #4cd964;
+  animation: radio-pause-glow 1.6s ease-in-out infinite;
+}
+
+.rc-index {
+  text-align: center;
+  font-weight: bold;
+  opacity: 0.8;
+}
+
+.rc-text { width: 100%; }
+.rc-station { width: 100%; min-width: 0; }
+
+.rc-minutes {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.85em;
+}
+
+.rc-minutes input { width: 44px; text-align: center; }
+
+.rc-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: flex-end;
+}
+
+.rc-actions a { opacity: 0.7; }
+.rc-actions a:hover { opacity: 1; }
+
+.rc-remaining {
+  min-width: 52px;
+  text-align: right;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 0.85em;
+}
+
+.rc-empty {
+  font-style: italic;
+  opacity: 0.6;
+  font-size: 0.9em;
+  padding: 4px 2px;
+}
+
+/* Footer of the Radio tab: three buttons */
+.radio-stations-root .radio-footer { flex-wrap: wrap; }
+.radio-stations-root .radio-footer .radio-config-open { flex-basis: 100%; }
+
+@media (max-width: 640px) {
+  .rc-columns { grid-template-columns: 1fr; }
+}

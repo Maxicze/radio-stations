@@ -1,0 +1,482 @@
+/* ============================================
+   Radio Stations — info bars, GM config, on-screen overlay, skins
+   ============================================ */
+
+/* ---------- Info bar (scrolling ticker) ---------- */
+
+.radio-ticker {
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+  margin-top: 5px;
+  padding: 2px 0;
+  font-size: 0.82em;
+  line-height: 1.5;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 5%, #000 95%, transparent 100%);
+}
+
+.radio-ticker-track {
+  display: inline-flex;
+  width: max-content;
+  animation: radio-ticker var(--ticker-duration, 20s) linear infinite;
+}
+
+.radio-ticker:hover .radio-ticker-track { animation-play-state: paused; }
+
+.radio-ticker-run {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.radio-ticker-item { padding: 0 0.6em; }
+.radio-ticker-item.message,
+.radio-ticker-item.alert { font-weight: bold; }
+.radio-ticker-sep { opacity: 0.5; font-size: 0.75em; }
+
+@keyframes radio-ticker {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.radio-skin-classic .radio-ticker {
+  color: #ffcf7a;
+  border-top: 1px dashed rgba(255, 207, 122, 0.25);
+}
+.radio-skin-classic .radio-ticker-item.message { color: #fff1d6; }
+
+.radio-stations-root .radio-hud-toggle.on { color: #7dd3ff; }
+
+/* ---------- On-screen overlay (HUD): layout ---------- */
+
+#radio-stations-hud {
+  position: fixed;
+  left: 16px;
+  bottom: 140px;
+  z-index: 70;
+  width: 330px;
+  max-width: calc(100vw - 32px);
+  font-size: 13px;
+  user-select: none;
+  pointer-events: auto;
+}
+
+#radio-stations-hud.minimized { width: auto; min-width: 220px; }
+#radio-stations-hud.dragging { opacity: 0.85; }
+
+.radio-hud-frame {
+  position: relative;
+  overflow: hidden;
+}
+
+.radio-hud-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  cursor: grab;
+  min-width: 0;
+}
+
+#radio-stations-hud.dragging .radio-hud-head { cursor: grabbing; }
+
+.radio-hud-freq {
+  font-size: 1.7em;
+  font-weight: bold;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.radio-hud-freq small { font-size: 0.45em; margin-left: 2px; opacity: 0.75; }
+
+.radio-hud-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  font-weight: bold;
+}
+
+.radio-hud-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 16px;
+}
+
+.radio-hud-eq i:not(.fa-solid) {
+  display: block;
+  width: 3px;
+  height: 20%;
+  background: currentColor;
+}
+
+#radio-stations-hud.is-playing .radio-hud-eq i:not(.fa-solid) { animation: radio-eq 0.9s ease-in-out infinite alternate; }
+#radio-stations-hud .radio-hud-eq i:nth-child(2) { animation-delay: -0.2s; }
+#radio-stations-hud .radio-hud-eq i:nth-child(3) { animation-delay: -0.55s; }
+#radio-stations-hud .radio-hud-eq i:nth-child(4) { animation-delay: -0.1s; }
+#radio-stations-hud .radio-hud-eq i:nth-child(5) { animation-delay: -0.7s; }
+#radio-stations-hud .radio-hud-eq i:nth-child(6) { animation-delay: -0.35s; }
+#radio-stations-hud .radio-hud-eq i:nth-child(7) { animation-delay: -0.8s; }
+.radio-hud-pause { animation: radio-pause-blink 1.2s ease-in-out infinite; }
+
+@keyframes radio-eq {
+  0% { height: 15%; }
+  30% { height: 85%; }
+  60% { height: 40%; }
+  100% { height: 100%; }
+}
+
+.radio-hud-buttons {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: 2px;
+}
+
+.radio-hud-buttons a {
+  opacity: 0.6;
+  cursor: pointer;
+  font-size: 0.9em;
+}
+
+.radio-hud-buttons a:hover { opacity: 1; }
+
+.radio-hud-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 10px 8px;
+}
+
+#radio-stations-hud.minimized .radio-hud-body { display: none; }
+#radio-stations-hud.is-paused .radio-hud-body { opacity: 0.55; }
+
+.radio-hud-track {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.radio-hud-track span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.radio-hud-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8em;
+  opacity: 0.85;
+}
+
+.radio-hud-foot .radio-progress {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.radio-hud-foot .radio-progress-bar {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--radio-accent, #e8a33d);
+  transition: width 1s linear;
+}
+
+#radio-stations-hud .radio-ticker { margin-top: 0; }
+
+/* Station change: short glitch */
+#radio-stations-hud.tuning .radio-hud-frame { animation: radio-glitch 0.9s steps(2, end) 1; }
+#radio-stations-hud.tuning .radio-hud-freq,
+#radio-stations-hud.tuning .radio-hud-name { animation: radio-glitch-text 0.9s steps(3, end) 1; }
+
+@keyframes radio-glitch {
+  0% { transform: translate(0); opacity: 0.3; filter: brightness(2); }
+  15% { transform: translate(-4px, 1px) skewX(-8deg); opacity: 1; }
+  30% { transform: translate(3px, -1px) skewX(6deg); filter: hue-rotate(60deg); }
+  45% { transform: translate(-2px, 0); opacity: 0.6; }
+  60% { transform: translate(2px, 1px); filter: none; opacity: 1; }
+  100% { transform: translate(0); }
+}
+
+@keyframes radio-glitch-text {
+  0% { text-shadow: 3px 0 #ff2a6d, -3px 0 #00e5ff; }
+  50% { text-shadow: -3px 0 #ff2a6d, 3px 0 #00e5ff; }
+  100% { text-shadow: none; }
+}
+
+/* ============================================
+   Skin: CLASSIC (amber) — HUD (tab uses the base styles)
+   ============================================ */
+
+.radio-hud.radio-skin-classic .radio-hud-frame {
+  background: linear-gradient(180deg, #2a231c 0%, #14110d 100%);
+  border: 1px solid #3a3128;
+  border-radius: 8px;
+  color: #ffcf7a;
+  font-family: "Courier New", ui-monospace, monospace;
+  text-shadow: 0 0 6px rgba(255, 190, 90, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+}
+
+/* ============================================
+   Skin: NEON (cyber)
+   ============================================ */
+
+.radio-skin-neon {
+  --rs-cyan: #00e5ff;
+  --rs-pink: #ff2a6d;
+  --rs-yellow: #f3e600;
+  --rs-dark: #07090d;
+}
+
+.radio-stations-root.radio-skin-neon .radio-set,
+.radio-hud.radio-skin-neon .radio-hud-frame {
+  position: relative;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 229, 255, 0.04) 0 1px, transparent 1px 3px),
+    linear-gradient(135deg, #0d1017 0%, #121826 60%, #1a0f1c 100%);
+  border: 1px solid rgba(0, 229, 255, 0.55);
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
+  color: #d8f7ff;
+  box-shadow: inset 0 0 18px rgba(0, 229, 255, 0.12);
+  font-family: "Bahnschrift", "Rajdhani", "Roboto Condensed", "Arial Narrow", sans-serif;
+}
+
+.radio-stations-root.radio-skin-neon .radio-set::before,
+.radio-hud.radio-skin-neon .radio-hud-frame::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 38%;
+  height: 3px;
+  background: linear-gradient(90deg, var(--rs-yellow), transparent);
+  pointer-events: none;
+}
+
+.radio-stations-root.radio-skin-neon .radio-display {
+  background: var(--rs-dark);
+  border: 1px solid rgba(0, 229, 255, 0.6);
+  border-radius: 0;
+  color: var(--rs-cyan);
+  font-family: inherit;
+  text-shadow: 0 0 6px rgba(0, 229, 255, 0.6);
+  box-shadow: inset 0 0 14px rgba(0, 229, 255, 0.15);
+}
+
+.radio-stations-root.radio-skin-neon .radio-freq,
+.radio-hud.radio-skin-neon .radio-hud-freq {
+  color: var(--rs-yellow);
+  letter-spacing: 2px;
+  text-shadow: 2px 0 rgba(255, 42, 109, 0.8), -2px 0 rgba(0, 229, 255, 0.8), 0 0 10px rgba(243, 230, 0, 0.5);
+}
+
+.radio-stations-root.radio-skin-neon .radio-station-name,
+.radio-hud.radio-skin-neon .radio-hud-name {
+  color: var(--rs-pink);
+  text-shadow: 0 0 8px rgba(255, 42, 109, 0.7);
+  letter-spacing: 2px;
+}
+
+.radio-hud.radio-skin-neon .radio-hud-head {
+  border-bottom: 1px solid rgba(0, 229, 255, 0.3);
+  margin-bottom: 5px;
+}
+
+.radio-hud.radio-skin-neon .radio-hud-eq { color: var(--rs-cyan); filter: drop-shadow(0 0 3px var(--rs-cyan)); }
+.radio-hud.radio-skin-neon .radio-hud-track { color: var(--rs-cyan); text-transform: uppercase; letter-spacing: 1px; }
+
+.radio-skin-neon .radio-ticker {
+  background: var(--rs-yellow);
+  color: #0b0d12;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  text-shadow: none;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+.radio-skin-neon .radio-ticker-item.message,
+.radio-skin-neon .radio-ticker-item.alert { color: #b0003a; }
+
+.radio-stations-root.radio-skin-neon .radio-progress-bar,
+.radio-hud.radio-skin-neon .radio-hud-foot .radio-progress-bar {
+  background: var(--rs-pink);
+  box-shadow: 0 0 8px var(--rs-pink);
+}
+
+.radio-stations-root.radio-skin-neon .radio-btn {
+  background: transparent;
+  border: 1px solid rgba(0, 229, 255, 0.6);
+  border-radius: 0;
+  color: var(--rs-cyan);
+}
+
+.radio-stations-root.radio-skin-neon .radio-btn:hover { background: rgba(0, 229, 255, 0.12); box-shadow: 0 0 8px var(--rs-cyan); }
+.radio-stations-root.radio-skin-neon .radio-power.on { color: var(--rs-yellow); text-shadow: 0 0 8px var(--rs-yellow); }
+.radio-stations-root.radio-skin-neon .radio-tick { background: rgba(0, 229, 255, 0.4); }
+.radio-stations-root.radio-skin-neon .radio-tick.major { background: rgba(0, 229, 255, 0.8); }
+.radio-stations-root.radio-skin-neon .radio-tick em { color: rgba(0, 229, 255, 0.8); }
+.radio-stations-root.radio-skin-neon .radio-scale { border-bottom-color: rgba(0, 229, 255, 0.5); }
+.radio-stations-root.radio-skin-neon .radio-needle { background: var(--rs-yellow); box-shadow: 0 0 8px var(--rs-yellow); }
+.radio-stations-root.radio-skin-neon .radio-volume { color: var(--rs-cyan); }
+.radio-stations-root.radio-skin-neon .radio-volume input[type="range"] { accent-color: var(--rs-pink); }
+
+/* ============================================
+   Skin: CAR DISPLAY (modern head unit)
+   ============================================ */
+
+.radio-skin-car {
+  --rs-blue: #3aa0ff;
+  --rs-ice: #d7ecff;
+}
+
+.radio-stations-root.radio-skin-car .radio-set,
+.radio-hud.radio-skin-car .radio-hud-frame {
+  background: linear-gradient(180deg, #161b22 0%, #07090c 100%);
+  border: 1px solid #2a3442;
+  border-radius: 14px;
+  color: var(--rs-ice);
+  font-family: "Bahnschrift", "Segoe UI", "Roboto", sans-serif;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.6);
+}
+
+.radio-stations-root.radio-skin-car .radio-display {
+  background: radial-gradient(120% 140% at 0% 0%, #0f1a29 0%, #04070b 70%);
+  border: 1px solid #1d2a3a;
+  border-radius: 10px;
+  color: var(--rs-ice);
+  font-family: inherit;
+  text-shadow: 0 0 6px rgba(58, 160, 255, 0.45);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.9);
+}
+
+.radio-stations-root.radio-skin-car .radio-freq,
+.radio-hud.radio-skin-car .radio-hud-freq {
+  color: #ffffff;
+  font-weight: 300;
+  letter-spacing: 1px;
+}
+
+.radio-stations-root.radio-skin-car .radio-station-name,
+.radio-hud.radio-skin-car .radio-hud-name {
+  color: var(--rs-blue);
+  font-weight: 600;
+}
+
+.radio-hud.radio-skin-car .radio-hud-head { padding: 8px 12px 4px; }
+.radio-hud.radio-skin-car .radio-hud-body { padding: 0 12px 10px; }
+.radio-hud.radio-skin-car .radio-hud-eq { color: var(--rs-blue); }
+
+/* Two info bars, like a car radio display */
+.radio-hud.radio-skin-car .radio-hud-track,
+.radio-skin-car .radio-ticker {
+  background: linear-gradient(180deg, #0b1624, #07101b);
+  border: 1px solid #1d3b5a;
+  border-radius: 4px;
+  padding: 2px 8px;
+  color: #a9d6ff;
+  text-shadow: 0 0 5px rgba(58, 160, 255, 0.6);
+}
+
+.radio-skin-car .radio-ticker { padding: 2px 0; }
+.radio-skin-car .radio-ticker-item.message { color: #ffd479; text-shadow: 0 0 5px rgba(255, 196, 70, 0.6); }
+.radio-skin-car .radio-ticker-item.alert { color: #ff8f6b; }
+
+.radio-stations-root.radio-skin-car .radio-progress-bar,
+.radio-hud.radio-skin-car .radio-hud-foot .radio-progress-bar {
+  background: linear-gradient(90deg, #1f6fd1, var(--rs-blue));
+  box-shadow: 0 0 6px var(--rs-blue);
+}
+
+.radio-stations-root.radio-skin-car .radio-btn {
+  background: linear-gradient(180deg, #232b36, #12171e);
+  border: 1px solid #2f3b4b;
+  border-radius: 50%;
+  color: var(--rs-ice);
+}
+
+.radio-stations-root.radio-skin-car .radio-power.on { color: var(--rs-blue); text-shadow: 0 0 8px var(--rs-blue); }
+.radio-stations-root.radio-skin-car .radio-tick { background: rgba(215, 236, 255, 0.3); }
+.radio-stations-root.radio-skin-car .radio-tick.major { background: rgba(215, 236, 255, 0.6); }
+.radio-stations-root.radio-skin-car .radio-tick em { color: rgba(215, 236, 255, 0.6); }
+.radio-stations-root.radio-skin-car .radio-needle { background: var(--rs-blue); box-shadow: 0 0 8px var(--rs-blue); }
+.radio-stations-root.radio-skin-car .radio-volume { color: var(--rs-ice); }
+.radio-stations-root.radio-skin-car .radio-volume input[type="range"] { accent-color: var(--rs-blue); }
+
+/* ============================================
+   Skin: TERMINAL (green phosphor)
+   ============================================ */
+
+.radio-skin-terminal { --rs-green: #39ff6a; }
+
+.radio-stations-root.radio-skin-terminal .radio-set,
+.radio-hud.radio-skin-terminal .radio-hud-frame {
+  background:
+    repeating-linear-gradient(0deg, rgba(57, 255, 106, 0.06) 0 1px, transparent 1px 3px),
+    radial-gradient(130% 120% at 50% 40%, #04140a 0%, #010603 100%);
+  border: 1px solid #1f6f35;
+  border-radius: 6px;
+  color: var(--rs-green);
+  font-family: "Consolas", "Courier New", ui-monospace, monospace;
+  text-shadow: 0 0 5px rgba(57, 255, 106, 0.6);
+  box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.9), 0 4px 14px rgba(0, 0, 0, 0.6);
+}
+
+.radio-stations-root.radio-skin-terminal .radio-display {
+  background: transparent;
+  border: 1px dashed rgba(57, 255, 106, 0.4);
+  border-radius: 0;
+  color: var(--rs-green);
+  text-shadow: inherit;
+  box-shadow: none;
+}
+
+.radio-stations-root.radio-skin-terminal .radio-freq::before,
+.radio-hud.radio-skin-terminal .radio-hud-freq::before { content: "> "; opacity: 0.7; }
+
+.radio-stations-root.radio-skin-terminal .radio-station-name::after,
+.radio-hud.radio-skin-terminal .radio-hud-name::after {
+  content: "_";
+  animation: radio-cursor 1s steps(1, end) infinite;
+}
+
+@keyframes radio-cursor { 50% { opacity: 0; } }
+
+.radio-skin-terminal .radio-ticker {
+  border-top: 1px dashed rgba(57, 255, 106, 0.4);
+  border-bottom: 1px dashed rgba(57, 255, 106, 0.4);
+  color: var(--rs-green);
+}
+
+.radio-skin-terminal .radio-ticker-item.message { color: #b6ffc8; }
+
+.radio-stations-root.radio-skin-terminal .radio-progress-bar,
+.radio-hud.radio-skin-terminal .radio-hud-foot .radio-progress-bar { background: var(--rs-green); box-shadow: 0 0 6px var(--rs-green); }
+
+.radio-hud.radio-skin-terminal .radio-hud-eq { color: var(--rs-green); }
+
+.radio-stations-root.radio-skin-terminal .radio-btn {
+  background: transparent;
+  border: 1px solid rgba(57, 255, 106, 0.5);
+  border-radius: 0;
+  color: var(--rs-green);
+}
+
+.radio-stations-root.radio-skin-terminal .radio-tick { background: rgba(57, 255, 106, 0.35); }
+.radio-stations-root.radio-skin-terminal .radio-tick.major { background: rgba(57, 255, 106, 0.7); }
+.radio-stations-root.radio-skin-terminal .radio-tick em { color: rgba(57, 255, 106, 0.7); }
+.radio-stations-root.radio-skin-terminal .radio-needle { background: #b6ffc8; box-shadow: 0 0 8px var(--rs-green); }
+.radio-stations-root.radio-skin-terminal .radio-volume { color: var(--rs-green); }
+.radio-stations-root.radio-skin-terminal .radio-volume input[type="range"] { accent-color: var(--rs-green); }

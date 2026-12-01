@@ -17,7 +17,55 @@ const DEFAULT_COLORS = ["#e8a33d", "#4fc3f7", "#81c784", "#e57373", "#ba68c8", "
 
 const isV13 = () => (game.release?.generation ?? 12) >= 13;
 const t = (key, data) => data ? game.i18n.format(`RADIO.${key}`, data) : game.i18n.localize(`RADIO.${key}`);
-const serverNow = () => game.time?.serverTime ?? Date.now();
+/**
+ * Shared wall-clock time (ms since 1970) used for the broadcast schedule.
+ * Note: game.time.serverTime is NOT usable here — in v13 it counts from server start-up, so schedules based on it
+ * would break after every server restart. We use the local clock, corrected by the server's HTTP Date header.
+ */
+let clockOffset = 0;
+const serverNow = () => Date.now() + clockOffset;
+
+/** Anything below this cannot be a real timestamp (it is from the old, uptime-based clock). */
+const MIN_VALID_TIMESTAMP = 1e12;
+
+async function syncClock() {
+  try {
+    const started = Date.now();
+    const response = await fetch("api/status", { cache: "no-store" });
+    const serverDate = Date.parse(response.headers.get("date"));
+    if (!Number.isFinite(serverDate)) return;
+    // The Date header has 1 s resolution; only correct clocks that are clearly off
+    const offset = serverDate + 500 - ((started + Date.now()) / 2);
+    clockOffset = Math.abs(offset) > 2000 ? Math.round(offset) : 0;
+  } catch(err) {
+    clockOffset = 0;
+  }
+}
+
+/** Fix data saved with the old uptime-based clock (primary GM only). */
+async function migrateTimestamps() {
+  if (!isPrimaryGM()) return;
+  const now = serverNow();
+  const stations = foundry.utils.deepClone(getStations());
+  let changed = false;
+  for (const st of stations) {
+    if (!(st.epoch >= MIN_VALID_TIMESTAMP)) {
+      st.epoch = now;
+      changed = true;
+    }
+  }
+  if (changed) await setStations(stations);
+  const messages = foundry.utils.deepClone(getMessages());
+  const staleMessages = messages.filter(m => m.expiresAt && (m.expiresAt < MIN_VALID_TIMESTAMP));
+  if (staleMessages.length) {
+    for (const m of staleMessages) m.expiresAt = expiryFor(m.minutes);
+    await game.settings.set(MODULE_ID, "messages", messages);
+  }
+  const pause = pauseState();
+  if (pause.paused && !(pause.since >= MIN_VALID_TIMESTAMP)) {
+    await game.settings.set(MODULE_ID, "pause", { paused: true, since: now });
+  }
+}
 
 /** Global GM override: while paused, every station is frozen and nobody hears the radio. */
 function pauseState() {
@@ -25,6 +73,52 @@ function pauseState() {
   return (value && typeof value === "object") ? value : { paused: false, since: 0 };
 }
 const isPaused = () => !!pauseState().paused;
+
+/* -------------------------------------------- */
+/*  Look & feel, ticker messages                */
+/* -------------------------------------------- */
+
+const SKINS = ["neon", "car", "terminal", "classic"];
+const DEFAULT_SKIN = "neon";
+
+/** GM-wide radio configuration. */
+function getConfig() {
+  const value = game.settings.get(MODULE_ID, "config");
+  const cfg = (value && typeof value === "object") ? value : {};
+  const forceVolume = Number(cfg.forceVolume);
+  return {
+    skin: SKINS.includes(cfg.skin) ? cfg.skin : DEFAULT_SKIN,
+    overlay: cfg.overlay !== false,
+    queueAuto: cfg.queueAuto !== false,
+    forceVolume: Number.isFinite(forceVolume) ? Math.min(100, Math.max(0, forceVolume)) : 20
+  };
+}
+
+/**
+ * @typedef {object} RadioMessage
+ * @property {string} id
+ * @property {string} text
+ * @property {string} station     Station id, or "" for every station
+ * @property {number} minutes     How long the message stays in rotation (0 = no limit)
+ * @property {number} expiresAt   Server timestamp (ms) when it leaves the rotation (0 = never)
+ * @property {boolean} [queued]   Waiting in the queue (not on air yet)
+ * @property {boolean} [fromQueue] Went on air from the queue (used to play the queue one after another)
+ */
+
+/** @returns {RadioMessage[]} */
+function getMessages() {
+  const value = game.settings.get(MODULE_ID, "messages");
+  return Array.isArray(value) ? value : [];
+}
+
+function isMessageActive(message, now = serverNow()) {
+  return !!message.text && !message.queued && (!message.expiresAt || (message.expiresAt > now));
+}
+
+/** Messages currently repeating in the info bars of a station. */
+function activeMessages(stationId, now = serverNow()) {
+  return getMessages().filter(m => isMessageActive(m, now) && (!m.station || (m.station === stationId)));
+}
 
 /** The moment the broadcast schedule is evaluated at — frozen while the radio is paused. */
 function broadcastNow() {
@@ -386,6 +480,7 @@ class RadioPlayer {
     clearInterval(this.#interval);
     if (this.stationId) this.#interval = setInterval(() => this.sync(), RESYNC_INTERVAL);
     this.sync();
+    if (this.stationId) hud.flash();
     renderRadio();
   }
 
@@ -497,6 +592,9 @@ function getContext() {
     tunedId: player.stationId,
     lostSignal: !!player.stationId && !tunedVisible,
     paused: isPaused(),
+    config: getConfig(),
+    hudHidden: !!game.settings.get(MODULE_ID, "hudHidden"),
+    messages: game.user.isGM ? getMessages() : [],
     dial: {
       min, max,
       ticks: Array.from({ length: max - min + 1 }, (_, i) => min + i).map(f => ({ f, pct: pct(f), major: f % 4 === 0 })),
@@ -536,6 +634,7 @@ function renderBody(ctx) {
         data-tooltip="${esc(u.name)}" alt="${esc(u.name)}">`).join("");
     const gm = ctx.isGM ? `
       <div class="radio-item-gm">
+        <a data-radio-action="force-tune" data-station-id="${s.id}" data-tooltip="${esc(t("ForceTuneStation"))}"><i class="fa-solid fa-tower-cell"></i></a>
         <a data-radio-action="toggle-hidden" data-station-id="${s.id}" data-tooltip="${esc(t("ToggleVisible"))}"><i class="fa-solid ${s.hidden ? "fa-eye-slash" : "fa-eye"}"></i></a>
         <a data-radio-action="refresh" data-station-id="${s.id}" data-tooltip="${esc(t("Refresh"))}"><i class="fa-solid fa-rotate"></i></a>
         <a data-radio-action="edit" data-station-id="${s.id}" data-tooltip="${esc(t("Edit"))}"><i class="fa-solid fa-pen-to-square"></i></a>
@@ -568,8 +667,12 @@ function renderBody(ctx) {
         ${ctx.isGM ? `<button type="button" data-radio-action="toggle-pause"><i class="fa-solid fa-play"></i> ${esc(t("Resume"))}</button>` : ""}
       </div>` : "";
 
+  const hudToggle = ctx.config.overlay ? `
+        <button type="button" class="radio-btn radio-hud-toggle ${ctx.hudHidden ? "" : "on"}" data-radio-action="toggle-hud"
+          data-tooltip="${esc(t("ToggleHud"))}" aria-label="${esc(t("ToggleHud"))}"><i class="fa-solid fa-display"></i></button>` : "";
+
   return `
-  <div class="radio-stations-root ${ctx.paused ? "is-paused" : ""}">
+  <div class="radio-stations-root radio-live-root radio-skin-${ctx.config.skin} ${ctx.paused ? "is-paused" : ""}">
     ${pauseBanner}
     <section class="radio-set" style="--radio-accent:${esc(accent)}">
       <div class="radio-display ${tuned ? "on" : "off"} ${ctx.paused ? "paused" : ""}">
@@ -587,6 +690,7 @@ function renderBody(ctx) {
           <span class="radio-next"><span data-live="next"></span></span>
           <span data-live="total"></span>
         </div>
+        <div class="radio-ticker" data-live="ticker"><div class="radio-ticker-track"></div></div>
       </div>
       <div class="radio-dial">
         <div class="radio-scale">${ticks}${markers}${needle}</div>
@@ -595,6 +699,7 @@ function renderBody(ctx) {
         <button type="button" class="radio-btn" data-radio-action="seek-prev" data-tooltip="${esc(t("SeekPrev"))}" aria-label="${esc(t("SeekPrev"))}"><i class="fa-solid fa-backward-step"></i></button>
         <button type="button" class="radio-btn radio-power ${ctx.tunedId ? "on" : ""}" data-radio-action="off" data-tooltip="${esc(t("TurnOff"))}" aria-label="${esc(t("TurnOff"))}"><i class="fa-solid fa-power-off"></i></button>
         <button type="button" class="radio-btn" data-radio-action="seek-next" data-tooltip="${esc(t("SeekNext"))}" aria-label="${esc(t("SeekNext"))}"><i class="fa-solid fa-forward-step"></i></button>
+        ${hudToggle}
         <label class="radio-volume" data-tooltip="${esc(t("Volume"))}">
           <i class="fa-solid fa-volume-high"></i>
           <input type="range" min="0" max="1" step="0.01" value="${ctx.volume}" data-radio-input="volume" aria-label="${esc(t("Volume"))}">
@@ -606,15 +711,424 @@ function renderBody(ctx) {
     <footer class="radio-footer">
       ${ctx.paused ? "" : `<button type="button" data-radio-action="toggle-pause"><i class="fa-solid fa-pause"></i> ${esc(t("Pause"))}</button>`}
       <button type="button" data-radio-action="create"><i class="fa-solid fa-tower-broadcast"></i> ${esc(t("Create"))}</button>
+      <button type="button" class="radio-config-open" data-radio-action="open-config"><i class="fa-solid fa-sliders"></i> ${esc(t("Config"))}</button>
     </footer>` : ""}
   </div>`;
 }
 
+function stationOptions(stations, selected) {
+  return [`<option value="" ${!selected ? "selected" : ""}>${esc(t("AllStations"))}</option>`]
+    .concat(stations.map(s => `<option value="${s.id}" ${s.id === selected ? "selected" : ""}>${esc(fmtFreq(s.frequency))} ${esc(s.name)}</option>`))
+    .join("");
+}
+
+/** One editable message row (on air, expired or queued). */
+function messageRow(m, stations, { queued = false, index = 0, now = serverNow() } = {}) {
+  const active = isMessageActive(m, now);
+  const actions = queued ? `
+      <a data-radio-action="msg-start" data-message-id="${m.id}" data-tooltip="${esc(t("QueueStart"))}"><i class="fa-solid fa-play"></i></a>
+      <a data-radio-action="msg-up" data-message-id="${m.id}" data-tooltip="${esc(t("MoveUp"))}"><i class="fa-solid fa-arrow-up"></i></a>
+      <a data-radio-action="msg-down" data-message-id="${m.id}" data-tooltip="${esc(t("MoveDown"))}"><i class="fa-solid fa-arrow-down"></i></a>` : `
+      <span class="rc-remaining" data-live="msg-remaining" data-message-id="${m.id}"></span>
+      <a data-radio-action="rearm-message" data-message-id="${m.id}" data-tooltip="${esc(t("Rearm"))}"><i class="fa-solid fa-rotate-right"></i></a>
+      <a data-radio-action="msg-to-queue" data-message-id="${m.id}" data-tooltip="${esc(t("ToQueue"))}"><i class="fa-solid fa-list-ol"></i></a>`;
+  return `
+    <li class="radio-message rc-message ${queued ? "queued" : (active ? "on-air" : "expired")}" data-message-id="${m.id}">
+      ${queued ? `<span class="rc-index">${index + 1}</span>` : `<span class="rc-dot" data-tooltip="${esc(t(active ? "OnAir" : "Expired"))}"></span>`}
+      <input type="text" class="rc-text" data-message-field="text" value="${esc(m.text)}">
+      <select class="rc-station" data-message-field="station" data-tooltip="${esc(t("MessageStation"))}">${stationOptions(stations, m.station)}</select>
+      <span class="rc-minutes">
+        <input type="number" min="0" step="1" data-message-field="minutes" value="${Number(m.minutes) || 0}" data-tooltip="${esc(t("MinutesHint"))}">
+        <span>${esc(t("Minutes"))}</span>
+      </span>
+      <span class="rc-actions">
+        ${actions}
+        <a data-radio-action="delete-message" data-message-id="${m.id}" data-tooltip="${esc(t("DeleteMessage"))}"><i class="fa-solid fa-trash"></i></a>
+      </span>
+    </li>`;
+}
+
+/** Content of the "Radio configuration" window (GM). */
+function renderConfigWindow() {
+  const cfg = getConfig();
+  const stations = getStations().slice().sort((a, b) => a.frequency - b.frequency);
+  const now = serverNow();
+  const messages = getMessages();
+  const onAir = messages.filter(m => !m.queued);
+  const queue = messages.filter(m => m.queued);
+  const skins = SKINS.map(s => `<option value="${s}" ${s === cfg.skin ? "selected" : ""}>${esc(t(`Skin${s[0].toUpperCase()}${s.slice(1)}`))}</option>`).join("");
+  const stationSelect = stations.length
+    ? stations.map(s => `<option value="${s.id}" ${s.id === player.stationId ? "selected" : ""}>${esc(fmtFreq(s.frequency))} — ${esc(s.name)}${s.hidden ? ` (${esc(t("Hidden"))})` : ""}</option>`).join("")
+    : `<option value="">${esc(t("NoStations"))}</option>`;
+  const listening = game.users.filter(u => u.active && !u.isGM);
+  const listeners = listening.map(u => {
+    const st = getStation(u.getFlag(MODULE_ID, "station"));
+    return `<span class="rc-user" style="--user-color:${esc(userColor(u))}">${esc(u.name)}: <b>${st ? `${esc(fmtFreq(st.frequency))} ${esc(st.name)}` : esc(t("Off"))}</b></span>`;
+  }).join("") || `<span class="rc-muted">${esc(t("NoPlayersOnline"))}</span>`;
+  const expiredCount = onAir.filter(m => !isMessageActive(m, now)).length;
+
+  return `
+  <div class="radio-config radio-live-root rc-root">
+    <div class="rc-columns">
+      <section class="rc-section">
+        <h3><i class="fa-solid fa-palette"></i> ${esc(t("LookSection"))}</h3>
+        <label class="rc-field">
+          <span>${esc(t("Skin"))}</span>
+          <select data-radio-config="skin">${skins}</select>
+        </label>
+        <label class="rc-field rc-check">
+          <input type="checkbox" data-radio-config="overlay" ${cfg.overlay ? "checked" : ""}>
+          <span>${esc(t("Overlay"))}</span>
+        </label>
+        <p class="rc-hint">${esc(t("OverlayHint"))}</p>
+      </section>
+
+      <section class="rc-section">
+        <h3><i class="fa-solid fa-users"></i> ${esc(t("PlayersSection"))}</h3>
+        <p class="rc-hint">${esc(t("ForceHint"))}</p>
+        <label class="rc-field">
+          <span>${esc(t("Station"))}</span>
+          <select data-force-station>${stationSelect}</select>
+        </label>
+        <label class="rc-field">
+          <span>${esc(t("ForceVolume"))}</span>
+          <span class="rc-inline"><input type="number" min="0" max="100" step="5" data-radio-config="forceVolume" value="${cfg.forceVolume}"> %</span>
+        </label>
+        <div class="rc-buttons">
+          <button type="button" data-radio-action="force-tune" ${stations.length ? "" : "disabled"}><i class="fa-solid fa-tower-cell"></i> ${esc(t("ForceTune"))}</button>
+          <button type="button" data-radio-action="force-off"><i class="fa-solid fa-power-off"></i> ${esc(t("ForceOff"))}</button>
+        </div>
+        <div class="rc-listeners">${listeners}</div>
+      </section>
+    </div>
+
+    <section class="rc-section">
+      <h3><i class="fa-solid fa-plus"></i> ${esc(t("AddSection"))}</h3>
+      <textarea class="rc-new-text" data-new-messages rows="4" placeholder="${esc(t("BulkPlaceholder"))}"></textarea>
+      <div class="rc-new-row">
+        <label class="rc-inline">${esc(t("Station"))}
+          <select data-new-message="station">${stationOptions(stations, "")}</select>
+        </label>
+        <label class="rc-inline" data-tooltip="${esc(t("MinutesHint"))}">
+          <input type="number" min="0" step="1" data-new-message="minutes" value="10"> ${esc(t("Minutes"))}
+        </label>
+        <span class="rc-spacer"></span>
+        <button type="button" data-radio-action="add-now"><i class="fa-solid fa-bullhorn"></i> ${esc(t("AddNow"))}</button>
+        <button type="button" data-radio-action="add-queue"><i class="fa-solid fa-list-ol"></i> ${esc(t("AddToQueue"))}</button>
+      </div>
+      <p class="rc-hint">${esc(t("BulkHint"))}</p>
+    </section>
+
+    <section class="rc-section">
+      <h3>
+        <i class="fa-solid fa-bullhorn"></i> ${esc(t("OnAirSection"))} <span class="rc-count">${onAir.length - expiredCount}</span>
+        <span class="rc-spacer"></span>
+        ${expiredCount ? `<button type="button" class="rc-small" data-radio-action="clear-expired"><i class="fa-solid fa-broom"></i> ${esc(t("ClearExpired", { count: expiredCount }))}</button>` : ""}
+      </h3>
+      <ul class="rc-list">${onAir.length ? onAir.map(m => messageRow(m, stations, { now })).join("") : `<li class="rc-empty">${esc(t("NoMessages"))}</li>`}</ul>
+    </section>
+
+    <section class="rc-section">
+      <h3>
+        <i class="fa-solid fa-list-ol"></i> ${esc(t("QueueSection"))} <span class="rc-count">${queue.length}</span>
+        <span class="rc-spacer"></span>
+        <label class="rc-check rc-queue-mode">
+          <input type="checkbox" data-radio-config="queueAuto" ${cfg.queueAuto ? "checked" : ""}>
+          <span>${esc(t("QueueAuto"))}</span>
+        </label>
+      </h3>
+      <p class="rc-hint">${esc(t(cfg.queueAuto ? "QueueAutoHint" : "QueueManualHint"))}</p>
+      <ol class="rc-list">${queue.length ? queue.map((m, i) => messageRow(m, stations, { queued: true, index: i, now })).join("") : `<li class="rc-empty">${esc(t("QueueEmpty"))}</li>`}</ol>
+    </section>
+  </div>`;
+}
+
+/** The configuration window (ApplicationV2 — available in Foundry v12 and v13). */
+let configApp = null;
+
+function openConfigWindow() {
+  if (!game.user.isGM) return;
+  if (!configApp) {
+    const { ApplicationV2 } = foundry.applications.api;
+    class RadioConfigWindow extends ApplicationV2 {
+      static DEFAULT_OPTIONS = {
+        id: "radio-stations-config",
+        classes: ["radio-stations-config"],
+        window: { title: "RADIO.Config", icon: "fa-solid fa-sliders", resizable: true },
+        position: { width: 720, height: 760 }
+      };
+
+      get title() {
+        return t("Config");
+      }
+
+      async _renderHTML() {
+        return renderConfigWindow();
+      }
+
+      _replaceHTML(result, content) {
+        content.innerHTML = result;
+        activateUI(content);
+        tick();
+      }
+
+      _onClose(options) {
+        super._onClose?.(options);
+        configApp = null;
+      }
+    }
+    configApp = new RadioConfigWindow();
+  }
+  configApp.render({ force: true });
+  configApp.bringToFront?.();
+}
+
+/* -------------------------------------------- */
+/*  Info bars (ticker)                          */
+/* -------------------------------------------- */
+
+/** Items shown in the scrolling info bar for the tuned station. */
+function tickerItems(station, current) {
+  const items = [];
+  if (isPaused()) items.push({ text: `⏸ ${t("PausedByGM")}`, kind: "alert" });
+  if (station) items.push({ text: `${fmtFreq(station.frequency)} FM — ${station.name}`, kind: "station" });
+  else items.push({ text: player.stationId ? t("NoSignal") : t("Off"), kind: "station" });
+  if (current && !isPaused()) items.push({ text: `♪ ${current.track.name}`, kind: "track" });
+  for (const m of activeMessages(station?.id)) items.push({ text: m.text, kind: "message" });
+  return items;
+}
+
+function setTicker(el, items) {
+  if (!el) return;
+  const key = items.map(i => `${i.kind}:${i.text}`).join("|");
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  const track = el.querySelector(".radio-ticker-track");
+  if (!track) return;
+  const run = items.map(i => `<span class="radio-ticker-item ${i.kind}">${esc(i.text)}</span>`).join(`<span class="radio-ticker-sep">◆</span>`);
+  track.innerHTML = `<span class="radio-ticker-run">${run}<span class="radio-ticker-sep">◆</span></span>`
+    + `<span class="radio-ticker-run" aria-hidden="true">${run}<span class="radio-ticker-sep">◆</span></span>`;
+  const length = items.reduce((n, i) => n + i.text.length + 3, 0);
+  track.style.setProperty("--ticker-duration", `${Math.max(8, length * 0.22).toFixed(1)}s`);
+}
+
+/* -------------------------------------------- */
+/*  GM: config & message actions                */
+/* -------------------------------------------- */
+
+async function saveConfig(changes) {
+  if (!game.user.isGM) return;
+  await game.settings.set(MODULE_ID, "config", { ...getConfig(), ...changes });
+}
+
+async function saveMessages(messages) {
+  if (!game.user.isGM) return;
+  await game.settings.set(MODULE_ID, "messages", messages);
+}
+
+function expiryFor(minutes) {
+  return minutes > 0 ? serverNow() + (minutes * 60000) : 0;
+}
+
+async function addMessage(text, minutes = 10, station = "") {
+  text = String(text ?? "").trim();
+  if (!text) return null;
+  minutes = Math.max(0, Math.round(Number(minutes) || 0));
+  const message = { id: foundry.utils.randomID(), text, station: station || "", minutes, expiresAt: expiryFor(minutes) };
+  await saveMessages([...foundry.utils.deepClone(getMessages()), message]);
+  return message;
+}
+
+/**
+ * Add several messages at once — one per line.
+ * @param {string|string[]} lines
+ * @param {{minutes?: number, station?: string, queue?: boolean}} options  queue=true puts them in the queue instead
+ */
+async function addMessages(lines, { minutes = 10, station = "", queue = false } = {}) {
+  const texts = (Array.isArray(lines) ? lines : String(lines ?? "").split(/\r?\n/)).map(l => String(l).trim()).filter(Boolean);
+  if (!texts.length) return [];
+  minutes = Math.max(0, Math.round(Number(minutes) || 0));
+  const added = texts.map(text => ({
+    id: foundry.utils.randomID(),
+    text,
+    station: station || "",
+    minutes,
+    expiresAt: queue ? 0 : expiryFor(minutes),
+    queued: queue,
+    fromQueue: false
+  }));
+  await saveMessages([...foundry.utils.deepClone(getMessages()), ...added]);
+  return added;
+}
+
+async function updateMessage(id, field, value) {
+  const messages = foundry.utils.deepClone(getMessages());
+  const message = messages.find(m => m.id === id);
+  if (!message) return;
+  if (field === "text") message.text = String(value ?? "").trim();
+  else if (field === "station") message.station = value || "";
+  else if (field === "minutes") {
+    message.minutes = Math.max(0, Math.round(Number(value) || 0));
+    if (!message.queued) message.expiresAt = expiryFor(message.minutes);
+  }
+  await saveMessages(messages);
+}
+
+async function rearmMessage(id) {
+  const messages = foundry.utils.deepClone(getMessages());
+  const message = messages.find(m => m.id === id);
+  if (!message) return;
+  message.queued = false;
+  message.expiresAt = expiryFor(message.minutes);
+  await saveMessages(messages);
+}
+
+async function deleteMessage(id) {
+  await saveMessages(getMessages().filter(m => m.id !== id));
+}
+
+/** Put a queued message on air now. */
+async function startQueued(id) {
+  const messages = foundry.utils.deepClone(getMessages());
+  const index = messages.findIndex(m => m.id === id);
+  if (index < 0) return;
+  const [message] = messages.splice(index, 1);
+  Object.assign(message, { queued: false, fromQueue: true, expiresAt: expiryFor(message.minutes) });
+  messages.push(message);
+  await saveMessages(messages);
+}
+
+/** Move a message (back) to the end of the queue. */
+async function queueMessage(id) {
+  const messages = foundry.utils.deepClone(getMessages());
+  const index = messages.findIndex(m => m.id === id);
+  if (index < 0) return;
+  const [message] = messages.splice(index, 1);
+  Object.assign(message, { queued: true, fromQueue: false, expiresAt: 0 });
+  messages.push(message);
+  await saveMessages(messages);
+}
+
+/** Move a queued message up or down within the queue. */
+async function moveQueued(id, direction) {
+  const messages = foundry.utils.deepClone(getMessages());
+  const queuedIdx = messages.map((m, i) => m.queued ? i : -1).filter(i => i >= 0);
+  const pos = queuedIdx.findIndex(i => messages[i].id === id);
+  const target = pos + direction;
+  if ((pos < 0) || (target < 0) || (target >= queuedIdx.length)) return;
+  const a = queuedIdx[pos];
+  const b = queuedIdx[target];
+  [messages[a], messages[b]] = [messages[b], messages[a]];
+  await saveMessages(messages);
+}
+
+async function clearExpired() {
+  const now = serverNow();
+  await saveMessages(getMessages().filter(m => m.queued || isMessageActive(m, now)));
+}
+
+/** Auto queue: when no queued message is on air any more, start the next one (primary GM only). */
+let queueBusy = false;
+function processQueue() {
+  if (queueBusy || !isPrimaryGM() || !getConfig().queueAuto) return;
+  const messages = getMessages();
+  const next = messages.find(m => m.queued && m.text);
+  if (!next) return;
+  const now = serverNow();
+  if (messages.some(m => m.fromQueue && isMessageActive(m, now))) return;
+  queueBusy = true;
+  startQueued(next.id).finally(() => { queueBusy = false; });
+}
+
+function addMessagesFromUI(container, queue) {
+  const root = container.closest(".rc-section") ?? container;
+  const textarea = root.querySelector("[data-new-messages]");
+  const text = textarea?.value ?? "";
+  if (!text.trim()) return;
+  const minutes = root.querySelector('[data-new-message="minutes"]')?.value;
+  const station = root.querySelector('[data-new-message="station"]')?.value;
+  textarea.value = "";
+  return addMessages(text, { minutes, station, queue });
+}
+
+/* -------------------------------------------- */
+/*  GM: switch every player to a station        */
+/* -------------------------------------------- */
+
+const SOCKET = `module.${MODULE_ID}`;
+
+/**
+ * Tune every connected player in, even those with the radio off — like walking into a room where a radio plays.
+ * Players who had the radio off get it at the configured volume; those listening keep theirs (but at least that much).
+ */
+async function forceTuneAll(stationId) {
+  if (!game.user.isGM) return;
+  const station = getStation(stationId);
+  if (!station) return;
+  if (station.hidden) {
+    const DialogV2 = foundry.applications.api.DialogV2;
+    let ok = false;
+    try {
+      ok = await DialogV2.confirm({
+        window: { title: t("ForceTune") },
+        content: `<p>${esc(t("ForceHiddenConfirm", { name: station.name }))}</p>`,
+        rejectClose: false
+      });
+    } catch(err) { ok = false; }
+    if (!ok) return;
+    const stations = foundry.utils.deepClone(getStations());
+    stations.find(s => s.id === stationId).hidden = false;
+    await setStations(stations);
+  }
+  const volume = getConfig().forceVolume;
+  game.socket.emit(SOCKET, { type: "force-tune", stationId, volume });
+  const count = game.users.filter(u => u.active && !u.isGM).length;
+  ui.notifications.info(t("ForcedAll", { count, freq: fmtFreq(station.frequency), name: station.name }));
+}
+
+function forceOffAll() {
+  if (!game.user.isGM) return;
+  game.socket.emit(SOCKET, { type: "force-off" });
+  ui.notifications.info(t("ForcedOffAll"));
+}
+
+async function onSocket(data) {
+  if (!data || game.user.isGM) return;
+  if (data.type === "force-tune") {
+    const station = getStation(data.stationId);
+    if (!station) return;
+    const minimum = Math.min(1, Math.max(0, (Number(data.volume) || 0) / 100));
+    const wasOff = !player.stationId;
+    const current = player.inputVolume;
+    if (wasOff || (current < minimum)) await game.settings.set(MODULE_ID, "volume", wasOff ? minimum : Math.max(current, minimum));
+    await player.tune(station.id);
+    ui.notifications.info(t("ForcedNotice", { freq: fmtFreq(station.frequency), name: station.name }));
+  }
+  else if (data.type === "force-off") {
+    if (player.stationId) await player.tune(null);
+  }
+}
+
+function formatRemaining(message, now = serverNow()) {
+  if (!message.expiresAt) return t("NoLimit");
+  const left = (message.expiresAt - now) / 1000;
+  return left > 0 ? fmtTime(left) : t("Expired");
+}
+
 /** Update the live parts (current track, progress) without a full re-render. */
 function tick() {
-  const roots = document.querySelectorAll(".radio-stations-root");
+  // A render postponed while the GM was typing: run it once the field lost focus (focusout may not always fire)
+  if (renderDeferred && !configHasFocus()) {
+    renderDeferred = false;
+    renderRadio();
+  }
+  processQueue();
+  const roots = document.querySelectorAll(".radio-live-root");
   if (!roots.length) return;
   const now = broadcastNow();
+  const realNow = serverNow();
+  const playing = !!player.audio && !player.audio.paused;
+  const messagesById = new Map(getMessages().map(m => [m.id, m]));
   const cache = new Map();
   const np = id => {
     if (!cache.has(id)) {
@@ -639,6 +1153,14 @@ function tick() {
       const n = np(el.dataset.stationId);
       set(el, n ? n.track.name : t("Silence"));
     }
+    for (const el of root.querySelectorAll('[data-live="ticker"]')) setTicker(el, tickerItems(station, cur));
+    for (const el of root.querySelectorAll('[data-live="msg-remaining"]')) {
+      const message = messagesById.get(el.dataset.messageId);
+      if (!message) continue;
+      set(el, formatRemaining(message, realNow));
+      el.closest(".radio-message")?.classList.toggle("expired", !isMessageActive(message, realNow));
+    }
+    root.classList.toggle("is-playing", playing);
   }
 }
 
@@ -664,6 +1186,26 @@ function activateUI(root) {
       case "toggle-hidden": return toggleHidden(id);
       case "refresh": return refreshOne(id);
       case "toggle-pause": return togglePause();
+      case "toggle-hud": return game.settings.set(MODULE_ID, "hudHidden", !game.settings.get(MODULE_ID, "hudHidden"));
+      case "hud-hide":
+        ui.notifications.info(t("HudHiddenNotice"));
+        return game.settings.set(MODULE_ID, "hudHidden", true);
+      case "hud-min": return game.settings.set(MODULE_ID, "hudMinimized", !game.settings.get(MODULE_ID, "hudMinimized"));
+      case "open-config": return openConfigWindow();
+      case "add-now": return addMessagesFromUI(target, false);
+      case "add-queue": return addMessagesFromUI(target, true);
+      case "msg-start": return startQueued(target.dataset.messageId);
+      case "msg-up": return moveQueued(target.dataset.messageId, -1);
+      case "msg-down": return moveQueued(target.dataset.messageId, 1);
+      case "msg-to-queue": return queueMessage(target.dataset.messageId);
+      case "clear-expired": return clearExpired();
+      case "force-tune": {
+        const select = root.querySelector("[data-force-station]");
+        return forceTuneAll(id ?? select?.value);
+      }
+      case "force-off": return forceOffAll();
+      case "rearm-message": return rearmMessage(target.dataset.messageId);
+      case "delete-message": return deleteMessage(target.dataset.messageId);
     }
   });
 
@@ -671,7 +1213,34 @@ function activateUI(root) {
     if (event.target.dataset?.radioInput === "volume") player.applyVolume(Number(event.target.value));
   });
   root.addEventListener("change", event => {
-    if (event.target.dataset?.radioInput === "volume") game.settings.set(MODULE_ID, "volume", Number(event.target.value));
+    const el = event.target;
+    const data = el.dataset ?? {};
+    if (data.radioInput === "volume") return game.settings.set(MODULE_ID, "volume", Number(el.value));
+    if (data.radioConfig) {
+      el.blur();
+      let value = el.value;
+      if (el.type === "checkbox") value = el.checked;
+      else if (el.type === "number") value = Number(el.value) || 0;
+      return saveConfig({ [data.radioConfig]: value });
+    }
+    if (data.messageField) {
+      const id = el.closest("[data-message-id]")?.dataset.messageId;
+      if (el.tagName === "SELECT") el.blur();
+      if (id) return updateMessage(id, data.messageField, el.value);
+    }
+  });
+  root.addEventListener("keydown", event => {
+    if (event.key !== "Enter") return;
+    const data = event.target.dataset ?? {};
+    if (data.messageField || (data.radioConfig && event.target.tagName === "INPUT")) {
+      event.preventDefault();
+      event.target.blur();
+    }
+    // Ctrl+Enter in the bulk box = put the messages on air now
+    else if (("newMessages" in data) && event.ctrlKey) {
+      event.preventDefault();
+      addMessagesFromUI(event.target, false);
+    }
   });
 }
 
@@ -820,7 +1389,152 @@ function onV12ChangeTab(app) {
 /*  Shared render entry point                   */
 /* -------------------------------------------- */
 
+/* -------------------------------------------- */
+/*  On-screen overlay (HUD)                     */
+/* -------------------------------------------- */
+
+const hud = {
+  /** @type {HTMLElement|null} */
+  el: null,
+  flashUntil: 0,
+  flashTimer: null,
+
+  get visible() {
+    if (!game.ready) return false;
+    return getConfig().overlay && !game.settings.get(MODULE_ID, "hudHidden") && !!player.stationId;
+  },
+
+  render() {
+    if (!this.visible) {
+      this.el?.remove();
+      this.el = null;
+      return;
+    }
+    if (!this.el) {
+      this.el = document.createElement("div");
+      this.el.id = "radio-stations-hud";
+      document.body.append(this.el);
+      activateUI(this.el);
+      this._bindDrag(this.el);
+    }
+    const el = this.el;
+    const cfg = getConfig();
+    const station = canSee(player.station) ? player.station : null;
+    const minimized = !!game.settings.get(MODULE_ID, "hudMinimized");
+    const classes = ["radio-hud", "radio-live-root", `radio-skin-${cfg.skin}`];
+    if (minimized) classes.push("minimized");
+    if (isPaused()) classes.push("is-paused");
+    if (!station) classes.push("no-signal");
+    if (Date.now() < this.flashUntil) classes.push("tuning");
+    if (el.classList.contains("is-playing")) classes.push("is-playing");
+    el.className = classes.join(" ");
+    el.style.setProperty("--radio-accent", station?.color || DEFAULT_COLORS[0]);
+
+    const freq = station ? fmtFreq(station.frequency) : "--.-";
+    const name = station ? station.name : t("NoSignal");
+    const eq = Array.from({ length: 7 }, () => "<i></i>").join("");
+    el.innerHTML = `
+      <div class="radio-hud-frame">
+        <div class="radio-hud-head radio-hud-handle" data-tooltip="${esc(t("HudDrag"))}">
+          <span class="radio-hud-freq">${freq}<small>FM</small></span>
+          <span class="radio-hud-name">${esc(name)}</span>
+          <span class="radio-hud-eq">${isPaused() ? `<i class="fa-solid fa-pause radio-hud-pause"></i>` : eq}</span>
+          <span class="radio-hud-buttons">
+            <a data-radio-action="seek-prev" data-tooltip="${esc(t("SeekPrev"))}"><i class="fa-solid fa-backward-step"></i></a>
+            <a data-radio-action="seek-next" data-tooltip="${esc(t("SeekNext"))}"><i class="fa-solid fa-forward-step"></i></a>
+            <a data-radio-action="hud-min" data-tooltip="${esc(t(minimized ? "HudExpand" : "HudMinimize"))}"><i class="fa-solid ${minimized ? "fa-up-right-and-down-left-from-center" : "fa-minus"}"></i></a>
+            <a data-radio-action="hud-hide" data-tooltip="${esc(t("HudHide"))}"><i class="fa-solid fa-xmark"></i></a>
+          </span>
+        </div>
+        <div class="radio-hud-body">
+          <div class="radio-hud-track"><i class="fa-solid fa-music"></i><span data-live="track"></span></div>
+          <div class="radio-ticker" data-live="ticker"><div class="radio-ticker-track"></div></div>
+          <div class="radio-hud-foot">
+            <span data-live="elapsed"></span>
+            <div class="radio-progress"><span class="radio-progress-bar" data-live="bar"></span></div>
+            <span data-live="total"></span>
+          </div>
+        </div>
+      </div>`;
+    this._position();
+    tick();
+  },
+
+  /** Short "tuning" glitch when the station changes. */
+  flash() {
+    this.flashUntil = Date.now() + 1200;
+    this.el?.classList.add("tuning");
+    clearTimeout(this.flashTimer);
+    this.flashTimer = setTimeout(() => this.el?.classList.remove("tuning"), 1250);
+  },
+
+  _position() {
+    const el = this.el;
+    const pos = game.settings.get(MODULE_ID, "hudPosition") ?? {};
+    if (Number.isFinite(pos.left) && Number.isFinite(pos.top)) {
+      const rect = el.getBoundingClientRect();
+      el.style.left = `${Math.min(Math.max(0, pos.left), Math.max(0, window.innerWidth - rect.width))}px`;
+      el.style.top = `${Math.min(Math.max(0, pos.top), Math.max(0, window.innerHeight - rect.height))}px`;
+      el.style.bottom = "auto";
+    }
+    else {
+      el.style.left = "";
+      el.style.top = "";
+      el.style.bottom = "";
+    }
+  },
+
+  _bindDrag(el) {
+    el.addEventListener("pointerdown", event => {
+      if (event.button !== 0) return;
+      if (!event.target.closest(".radio-hud-handle") || event.target.closest("[data-radio-action]")) return;
+      event.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const dx = event.clientX - rect.left;
+      const dy = event.clientY - rect.top;
+      el.classList.add("dragging");
+      const move = e => {
+        el.style.left = `${Math.min(Math.max(0, e.clientX - dx), window.innerWidth - rect.width)}px`;
+        el.style.top = `${Math.min(Math.max(0, e.clientY - dy), window.innerHeight - rect.height)}px`;
+        el.style.bottom = "auto";
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        el.classList.remove("dragging");
+        game.settings.set(MODULE_ID, "hudPosition", { left: parseFloat(el.style.left), top: parseFloat(el.style.top) });
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    });
+  }
+};
+
+/* -------------------------------------------- */
+
+/** True while the GM is typing in the configuration section — re-rendering would wipe the input. */
+function configHasFocus() {
+  const active = document.activeElement;
+  return !!active?.closest?.(".radio-config") && active.matches("input, select, textarea");
+}
+let renderDeferred = false;
+
 const renderRadio = debounce(() => {
+  hud.render();
+  if (configHasFocus()) {
+    if (!renderDeferred) {
+      renderDeferred = true;
+      document.addEventListener("focusout", () => {
+        setTimeout(() => {
+          if (!renderDeferred || configHasFocus()) return;
+          renderDeferred = false;
+          renderRadio();
+        }, 0);
+      }, { once: true });
+    }
+    return;
+  }
+  if (configApp?.rendered) configApp.render();
   if (isV13()) {
     const app = ui[TAB];
     if (app?.rendered) app.render();
@@ -1159,6 +1873,45 @@ Hooks.once("init", () => {
     }
   });
 
+  game.settings.register(MODULE_ID, "config", {
+    scope: "world",
+    config: false,
+    type: Object,
+    default: { skin: DEFAULT_SKIN, overlay: true },
+    onChange: () => renderRadio()
+  });
+
+  game.settings.register(MODULE_ID, "messages", {
+    scope: "world",
+    config: false,
+    type: Array,
+    default: [],
+    onChange: () => renderRadio()
+  });
+
+  game.settings.register(MODULE_ID, "hudHidden", {
+    scope: "client",
+    config: false,
+    type: Boolean,
+    default: false,
+    onChange: () => renderRadio()
+  });
+
+  game.settings.register(MODULE_ID, "hudMinimized", {
+    scope: "client",
+    config: false,
+    type: Boolean,
+    default: false,
+    onChange: () => renderRadio()
+  });
+
+  game.settings.register(MODULE_ID, "hudPosition", {
+    scope: "client",
+    config: false,
+    type: Object,
+    default: {}
+  });
+
   game.settings.register(MODULE_ID, "volume", {
     scope: "client",
     config: false,
@@ -1178,7 +1931,12 @@ Hooks.once("setup", () => {
   if (!isV13()) ui[TAB] = V12Tab;
 });
 
-Hooks.once("ready", () => {
+Hooks.once("ready", async () => {
+  game.socket.on(SOCKET, onSocket);
+  await syncClock();
+  await migrateTimestamps();
+  setInterval(syncClock, 10 * 60 * 1000);
+
   try {
     const master = Number(game.settings.get("core", "globalPlaylistVolume"));
     player.master = Number.isFinite(master) ? master : 1;
@@ -1249,6 +2007,20 @@ Hooks.once("ready", () => {
     resume: () => setPaused(false),
     togglePause,
     isPaused,
+    messages: () => foundry.utils.deepClone(getMessages()),
+    addMessage: (text, minutes = 10, stationId = "") => addMessage(text, minutes, stationId),
+    addMessages: (lines, options = {}) => addMessages(lines, options),
+    queueMessages: (lines, options = {}) => addMessages(lines, { ...options, queue: true }),
+    startNextInQueue: () => {
+      const next = getMessages().find(m => m.queued);
+      return next ? startQueued(next.id) : null;
+    },
+    switchAllPlayers: stationId => forceTuneAll(stationId),
+    switchAllPlayersOff: () => forceOffAll(),
+    openConfig: () => openConfigWindow(),
+    removeMessage: id => deleteMessage(id),
+    setSkin: skin => saveConfig({ skin }),
+    skins: () => SKINS.slice(),
     player
   };
 });
