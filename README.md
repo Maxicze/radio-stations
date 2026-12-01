@@ -88,7 +88,14 @@ radio.switchAllPlayersOff();        // GM: turn the radio off for everyone
 radio.openConfig();        // GM: open the configuration window
 radio.messages();          // list of info-bar messages
 radio.setSkin("car");      // GM: "neon" | "car" | "terminal" | "classic"
+radio.openStationEditor(); // GM: open the "New station" form
+const settings = await radio.promptStation({ name: "Night FM", playlistNames: ["Night FM"] }); // GM: station form without the playlist list (null = cancelled)
+await radio.createStation(settings, [playlist.id]); // GM: create a station from those settings and playlists
 ```
+
+With **Maxicze's Music Importer & Playlist Manager** installed, every import (from disk, a server folder,
+YouTube or SoundCloud) has a **Create a radio station** option: the import goes into a new playlist and a
+station is created from it right away.
 
 ---
 

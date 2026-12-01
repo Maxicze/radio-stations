@@ -524,6 +524,22 @@
   gap: 2px;
 }
 
+.radio-stations-editor .radio-playlist-fixed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.radio-stations-editor .radio-playlist-fixed li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: bold;
+}
+
 .radio-stations-editor .radio-playlist-option {
   display: flex;
   align-items: center;

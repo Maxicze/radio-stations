@@ -1634,7 +1634,7 @@ function nextFreeFrequency() {
   return Math.max(...getStations().map(s => s.frequency)) + 0.5;
 }
 
-function editorHTML(values, isEdit) {
+function editorHTML(values, isEdit, fixedPlaylists = null) {
   const playlists = game.playlists.contents.slice().sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang));
   const playlistList = playlists.length ? playlists.map(p => `
     <label class="radio-playlist-option">
@@ -1683,11 +1683,17 @@ function editorHTML(values, isEdit) {
       <label>${esc(t("Field.Restart"))}</label>
       <div class="form-fields"><input type="checkbox" name="restart" ${values.restart ? "checked" : ""}></div>
     </div>` : ""}
+    ${fixedPlaylists ? `
+    <fieldset>
+      <legend>${esc(t("Field.Playlists"))}</legend>
+      <p class="hint">${esc(t("Field.ImportPlaylistsHint"))}</p>
+      <ul class="radio-playlist-fixed">${fixedPlaylists.map(n => `<li><i class="fa-solid fa-list"></i> ${esc(n)}</li>`).join("")}</ul>
+    </fieldset>` : `
     <fieldset>
       <legend>${esc(t("Field.Playlists"))}</legend>
       <p class="hint">${esc(t("Field.PlaylistsHint"))}</p>
       <div class="radio-playlist-list">${playlistList}</div>
-    </fieldset>
+    </fieldset>`}
   </div>`;
 }
 
@@ -1736,12 +1742,12 @@ function readEditor(form) {
   };
 }
 
-function validateEditor(data, stationId) {
+function validateEditor(data, stationId, { needPlaylists = true } = {}) {
   if (!data.name) return t("Warn.Name");
   if (!Number.isFinite(data.frequency) || data.frequency <= 0) return t("Warn.Frequency");
   const taken = getStations().find(s => (s.id !== stationId) && (fmtFreq(s.frequency) === fmtFreq(data.frequency)));
   if (taken) return t("Warn.FrequencyTaken", { freq: fmtFreq(data.frequency), name: taken.name });
-  if (!data.playlists.length) return t("Warn.Playlists");
+  if (needPlaylists && !data.playlists.length) return t("Warn.Playlists");
   return null;
 }
 
@@ -1832,6 +1838,102 @@ async function saveStation(existing, data) {
 
   ui.notifications.info(tracks.length ? t("Built", { name: draft.name, count: tracks.length }) : t("BuiltEmpty", { name: draft.name }));
   if (skipped) ui.notifications.warn(t("Skipped", { count: skipped }));
+}
+
+/**
+ * Station editor for playlists that do not exist yet (used by the Music Importer): the same form,
+ * but instead of the playlist checklist it lists the names of the playlists the import will create.
+ * Resolves to the station settings (without playlists), or null when cancelled.
+ * @param {{name?: string, playlistNames?: string[]}} options
+ */
+async function promptStation({ name = "", playlistNames = [] } = {}) {
+  if (!game.user.isGM) {
+    ui.notifications.warn(t("NoGM"));
+    return null;
+  }
+  const DialogV2 = foundry.applications.api.DialogV2;
+  const names = (playlistNames ?? []).filter(Boolean);
+  let values = {
+    name: String(name ?? ""),
+    frequency: fmtFreq(nextFreeFrequency()),
+    order: "sequential",
+    color: DEFAULT_COLORS[getStations().length % DEFAULT_COLORS.length],
+    logo: "",
+    hidden: false,
+    restart: false,
+    playlists: []
+  };
+  while (true) {
+    let data;
+    try {
+      data = await DialogV2.wait({
+        window: { title: t("Create"), icon: ICON },
+        classes: ["radio-stations-dialog"],
+        position: { width: 460 },
+        content: editorHTML(values, false, names.length ? names : [t("Field.ImportNewPlaylist")]),
+        buttons: [
+          {
+            action: "save",
+            label: t("Field.ImportContinue"),
+            icon: "fa-solid fa-tower-broadcast",
+            default: true,
+            callback: (event, button) => readEditor(button.form)
+          },
+          { action: "cancel", label: t("Cancel"), icon: "fa-solid fa-xmark" }
+        ],
+        rejectClose: false
+      });
+    } catch(err) {
+      return null;
+    }
+    if (!data || (typeof data !== "object")) return null;
+    const error = validateEditor(data, null, { needPlaylists: false });
+    if (error) {
+      ui.notifications.warn(error);
+      values = { ...data, frequency: Number.isFinite(data.frequency) ? data.frequency : "" };
+      continue;
+    }
+    delete data.playlists;
+    delete data.restart;
+    return data;
+  }
+}
+
+/**
+ * Create a station from settings returned by promptStation() and the given playlists.
+ * If the frequency got taken in the meantime, the next free one is used.
+ * @returns {Promise<object|null>} the saved station
+ */
+async function createStation(data, playlistIds) {
+  if (!game.user.isGM) {
+    ui.notifications.warn(t("NoGM"));
+    return null;
+  }
+  const playlists = (playlistIds ?? []).filter(id => game.playlists.has(id));
+  if (!playlists.length) {
+    ui.notifications.warn(t("Warn.Playlists"));
+    return null;
+  }
+  const input = {
+    name: String(data?.name ?? "").trim() || game.playlists.get(playlists[0]).name,
+    frequency: Number.parseFloat(data?.frequency),
+    order: data?.order === "shuffle" ? "shuffle" : "sequential",
+    color: data?.color || DEFAULT_COLORS[getStations().length % DEFAULT_COLORS.length],
+    logo: String(data?.logo ?? "").trim(),
+    hidden: !!data?.hidden,
+    restart: false,
+    playlists
+  };
+  if (validateEditor(input, null)) {
+    const freq = nextFreeFrequency();
+    if (Number.isFinite(input.frequency) && input.frequency > 0) {
+      ui.notifications.warn(t("Warn.FrequencyMoved", { from: fmtFreq(input.frequency), to: fmtFreq(freq) }));
+    }
+    input.frequency = freq;
+  }
+  const before = new Set(getStations().map(s => s.id));
+  await saveStation(null, input);
+  return foundry.utils.deepClone(getStations().find(s => !before.has(s.id)) ?? null);
 }
 
 async function deleteStation(id) {
@@ -2138,6 +2240,9 @@ Hooks.once("ready", () => {
     switchAllPlayers: stationId => forceTuneAll(stationId),
     switchAllPlayersOff: () => forceOffAll(),
     openConfig: () => openConfigWindow(),
+    openStationEditor: () => openStationEditor(),
+    promptStation: (options = {}) => promptStation(options),
+    createStation: (data, playlistIds) => createStation(data, playlistIds),
     removeMessage: id => deleteMessage(id),
     setSkin: skin => saveConfig({ skin }),
     skins: () => SKINS.slice(),

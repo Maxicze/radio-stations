@@ -118,5 +118,9 @@
   "RADIO.HudBigger": "Bigger",
   "RADIO.Field.Logo": "Station logo",
   "RADIO.Field.LogoHint": "Image path (optional)",
-  "RADIO.Field.LogoBrowse": "Browse images"
+  "RADIO.Field.LogoBrowse": "Browse images",
+  "RADIO.Field.ImportPlaylistsHint": "A new playlist will be created from the imported music and used for this station.",
+  "RADIO.Field.ImportNewPlaylist": "New playlist from the import",
+  "RADIO.Field.ImportContinue": "Import and create station",
+  "RADIO.Warn.FrequencyMoved": "Frequency {from} got taken in the meantime – the station uses {to} instead."
 }

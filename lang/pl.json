@@ -118,5 +118,9 @@
   "RADIO.HudBigger": "Większe",
   "RADIO.Field.Logo": "Logo stacji",
   "RADIO.Field.LogoHint": "Ścieżka do obrazka (opcjonalnie)",
-  "RADIO.Field.LogoBrowse": "Wybierz obrazek"
+  "RADIO.Field.LogoBrowse": "Wybierz obrazek",
+  "RADIO.Field.ImportPlaylistsHint": "Z importowanej muzyki powstanie nowa playlista, z której będzie nadawać ta stacja.",
+  "RADIO.Field.ImportNewPlaylist": "Nowa playlista z importu",
+  "RADIO.Field.ImportContinue": "Importuj i utwórz stację",
+  "RADIO.Warn.FrequencyMoved": "Częstotliwość {from} została w międzyczasie zajęta – stacja nadaje na {to}."
 }
