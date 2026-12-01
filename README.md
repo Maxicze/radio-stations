@@ -11,7 +11,9 @@ tunes in to whichever station they want, independently of the others. Stations b
    - one or more **playlists** from the Music tab,
    - **order**: *in order* (as sorted in the playlist) or *shuffle* (a new mix every loop, never the same
      track twice in a row at the loop boundary),
-   - accent colour, and whether the station is **hidden from players**.
+   - accent colour, an optional **logo** (picked with Foundry's file browser; shown as the background of the station's
+     card in the list, and small on the radio display and in the on-screen overlay), and whether the station is
+     **hidden from players**.
 3. Per-station buttons: show/hide for players, rebuild track list, edit, delete.
    When editing you can tick **Restart broadcast from the beginning**.
 
@@ -26,9 +28,10 @@ The **Radio configuration** button at the bottom of the Radio tab opens a separa
   with the screen button in the Radio tab). Changing station plays a short "tuning" glitch.
 - **Players see the station list** — when off, players have no list in the Radio tab and must find stations with the
   arrows or the dots on the dial, like turning a real radio knob. Players never see track counts or total length.
-- **Players** — **Switch all players** to a station, also those with the radio off (e.g. they walk into a room where a
-  radio is playing). Players who had it off hear it at the set volume (default 20 %); those already listening keep
-  their volume (but at least that much). **Turn radio off for everyone** ends the scene. Also available per station
+- **Players** — **Switch all players** to a station: you (the GM) and every connected player, also those with the radio
+  off (e.g. they walk into a room where a radio is playing). Whoever had it off hears it at the set volume (default
+  20 %); those already listening keep their volume (but at least that much). **Turn radio off for everyone** (GM
+  included) ends the scene. Also available per station
   (tower icon) in the Radio tab. Shows who listens to what.
 - **Add messages** — your own news from the world, **one per line**, so you can add several at once. Pick the station
   (or all) and the duration in minutes (0 = no limit), then **On air now** or **Add to queue**.
@@ -97,7 +100,7 @@ przerwy, w kółko — wszyscy słuchający tej samej stacji słyszą to samo w 
 mnożona przez globalny suwak muzyki Foundry.
 
 **Konfiguracja radia** (przycisk na dole zakładki Radio, tylko MG) otwiera osobne okno: wygląd radia (Neon,
-Wyświetlacz samochodowy, Terminal, Klasyczny) i nakładka na ekranie graczy; **przełączenie wszystkich graczy** na
+Wyświetlacz samochodowy, Terminal, Klasyczny) i nakładka na ekranie graczy; **przełączenie wszystkich (MG i graczy)** na
 stację — także tych z wyłączonym radiem, którzy usłyszą je cicho (domyślnie 20%), jak radio grające w pomieszczeniu;
 **komunikaty** ze świata (kilka naraz, jeden na linię) z czasem trwania w minutach oraz **kolejka** gotowych
 komunikatów, które wchodzą na antenę po sobie automatycznie albo czekają, aż MG je włączy.

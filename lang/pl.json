@@ -84,14 +84,14 @@
   "RADIO.LookSection": "Wygląd i nakładka",
   "RADIO.PlayersSection": "Gracze",
   "RADIO.Station": "Stacja",
-  "RADIO.ForceHint": "Przełącz wszystkich połączonych graczy na stację — także tych z wyłączonym radiem (np. wchodzą do pomieszczenia, w którym gra radio). Kto miał radio wyłączone, usłyszy je z głośnością poniżej; kto słuchał, zachowa swoją (ale nie mniejszą).",
+  "RADIO.ForceHint": "Przełącz wszystkich na stację — Ciebie (MG) i każdego połączonego gracza, także tych z wyłączonym radiem (np. wchodzą do pomieszczenia, w którym gra radio). Kto miał radio wyłączone, usłyszy je z głośnością poniżej; kto słuchał, zachowa swoją (ale nie mniejszą).",
   "RADIO.ForceVolume": "Głośność dla graczy z wyłączonym radiem",
   "RADIO.ForceTune": "Przełącz wszystkich graczy",
-  "RADIO.ForceTuneStation": "Przełącz wszystkich graczy na tę stację",
+  "RADIO.ForceTuneStation": "Przełącz wszystkich (Ciebie i graczy) na tę stację",
   "RADIO.ForceOff": "Wyłącz radio wszystkim",
   "RADIO.ForceHiddenConfirm": "Stacja {name} jest ukryta przed graczami. Pokazać ją i przełączyć na nią wszystkich?",
   "RADIO.ForcedAll": "Przełączono graczy ({count}) na {freq} {name}.",
-  "RADIO.ForcedOffAll": "Wyłączono radio wszystkim graczom.",
+  "RADIO.ForcedOffAll": "Wyłączono radio wszystkim.",
   "RADIO.ForcedNotice": "Słychać radio: {freq} {name}",
   "RADIO.NoPlayersOnline": "Brak graczy online.",
   "RADIO.AddSection": "Dodaj komunikaty",
@@ -115,5 +115,8 @@
   "RADIO.ShowListHint": "Gdy wyłączone, gracze znajdują stacje tylko strzałkami albo kropkami na skali — jak kręcąc gałką prawdziwego radia.",
   "RADIO.ListHiddenHint": "Przeszukaj eter: użyj strzałek albo kropek na skali powyżej.",
   "RADIO.HudSmaller": "Mniejsze",
-  "RADIO.HudBigger": "Większe"
+  "RADIO.HudBigger": "Większe",
+  "RADIO.Field.Logo": "Logo stacji",
+  "RADIO.Field.LogoHint": "Ścieżka do obrazka (opcjonalnie)",
+  "RADIO.Field.LogoBrowse": "Wybierz obrazek"
 }

@@ -84,14 +84,14 @@
   "RADIO.LookSection": "Look & overlay",
   "RADIO.PlayersSection": "Players",
   "RADIO.Station": "Station",
-  "RADIO.ForceHint": "Switch every connected player to a station — also those with the radio off (e.g. they walk into a room where a radio is playing). Players who had it off hear it at the volume below; those listening keep their volume (at least that much).",
+  "RADIO.ForceHint": "Switch everyone to a station — you (GM) and every connected player, also those with the radio off (e.g. they walk into a room where a radio is playing). Whoever had it off hears it at the volume below; those listening keep their volume (at least that much).",
   "RADIO.ForceVolume": "Volume for players who had the radio off",
   "RADIO.ForceTune": "Switch all players",
-  "RADIO.ForceTuneStation": "Switch all players to this station",
+  "RADIO.ForceTuneStation": "Switch everyone (you and all players) to this station",
   "RADIO.ForceOff": "Turn radio off for everyone",
   "RADIO.ForceHiddenConfirm": "Station {name} is hidden from players. Show it to them and switch everyone to it?",
   "RADIO.ForcedAll": "Switched {count} player(s) to {freq} {name}.",
-  "RADIO.ForcedOffAll": "Radio turned off for all players.",
+  "RADIO.ForcedOffAll": "Radio turned off for everyone.",
   "RADIO.ForcedNotice": "You hear a radio: {freq} {name}",
   "RADIO.NoPlayersOnline": "No players online.",
   "RADIO.AddSection": "Add messages",
@@ -115,5 +115,8 @@
   "RADIO.ShowListHint": "When off, players find stations only with the arrows or the dots on the dial — like turning a real radio knob.",
   "RADIO.ListHiddenHint": "Search the airwaves: use the arrows or the dots on the dial above.",
   "RADIO.HudSmaller": "Smaller",
-  "RADIO.HudBigger": "Bigger"
+  "RADIO.HudBigger": "Bigger",
+  "RADIO.Field.Logo": "Station logo",
+  "RADIO.Field.LogoHint": "Image path (optional)",
+  "RADIO.Field.LogoBrowse": "Browse images"
 }

@@ -144,6 +144,14 @@ function fmtTime(seconds) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
+/** A safe CSS url("…") value for an image path. */
+function cssUrl(path) {
+  // Make it absolute: inside a CSS variable a relative url() would resolve against the module's stylesheet
+  let href = String(path);
+  try { href = new URL(href, window.location.href).href; } catch(err) { /* keep as is */ }
+  return `url("${href.replace(/["\\\n\r]/g, c => encodeURIComponent(c))}")`;
+}
+
 function fmtFreq(freq) {
   return Number(freq).toFixed(1);
 }
@@ -641,6 +649,7 @@ function renderRadioSet(ctx, { overlay = false } = {}) {
     <section class="radio-set" style="--radio-accent:${esc(accent)}">
       <div class="radio-display ${tuned ? "on" : "off"} ${ctx.paused ? "paused" : ""}">
         <div class="radio-display-top">
+          ${tuned?.logo ? `<img class="radio-display-logo" src="${esc(tuned.logo)}" alt="">` : ""}
           <span class="radio-freq">${freqLabel}<small>MHz</small></span>
           <span class="radio-station-name">${stationLabel}</span>
         </div>
@@ -689,17 +698,17 @@ function renderBody(ctx) {
         <a data-radio-action="delete" data-station-id="${s.id}" data-tooltip="${esc(t("Delete"))}"><i class="fa-solid fa-trash"></i></a>
       </div>` : "";
     return `
-    <li class="radio-item ${s.active ? "active" : ""} ${s.hidden ? "is-hidden" : ""}" data-radio-action="tune" data-station-id="${s.id}" style="--radio-accent:${esc(s.color)}">
+    <li class="radio-item ${s.active ? "active" : ""} ${s.hidden ? "is-hidden" : ""} ${s.logo ? "has-logo" : ""}" data-radio-action="tune" data-station-id="${s.id}"
+      style="--radio-accent:${esc(s.color)}${s.logo ? `; --radio-logo:${esc(cssUrl(s.logo))}` : ""}">
       <div class="radio-item-freq">${esc(s.freq)}<small>MHz</small></div>
       <div class="radio-item-body">
         <div class="radio-item-name">
           ${s.hidden ? `<i class="fa-solid fa-eye-slash" data-tooltip="${esc(t("Hidden"))}"></i>` : ""}
-          <span>${esc(s.name)}</span>
-          ${s.active ? `<span class="radio-live">${esc(t("TunedIn"))}</span>` : ""}
+          <span class="radio-item-title">${esc(s.name)}</span>
         </div>
         <div class="radio-item-track"><i class="fa-solid fa-music"></i> <span data-live="item-track" data-station-id="${s.id}"></span></div>
         <div class="radio-item-meta">
-          <span>${ctx.isGM ? `${esc(t("Tracks", { count: s.trackCount }))} · ${esc(s.total)} · ` : ""}${esc(s.orderLabel)}</span>
+          <span>${s.active ? `<span class="radio-live">${esc(t("TunedIn"))}</span> ` : ""}${ctx.isGM ? `${esc(t("Tracks", { count: s.trackCount }))} · ${esc(s.total)} · ` : ""}${esc(s.orderLabel)}</span>
           ${ctx.isGM && s.playlistNames ? `<span class="radio-item-playlists"><i class="fa-solid fa-list"></i> ${esc(s.playlistNames)}</span>` : ""}
         </div>
         ${people ? `<div class="radio-listeners">${people}</div>` : ""}
@@ -1100,27 +1109,36 @@ async function forceTuneAll(stationId) {
   }
   const volume = getConfig().forceVolume;
   game.socket.emit(SOCKET, { type: "force-tune", stationId, volume });
+  // The GM goes along too (sockets do not reach the sender)
+  await applyForcedTune(stationId, volume);
   const count = game.users.filter(u => u.active && !u.isGM).length;
   ui.notifications.info(t("ForcedAll", { count, freq: fmtFreq(station.frequency), name: station.name }));
 }
 
-function forceOffAll() {
+async function forceOffAll() {
   if (!game.user.isGM) return;
   game.socket.emit(SOCKET, { type: "force-off" });
+  if (player.stationId) await player.tune(null);
   ui.notifications.info(t("ForcedOffAll"));
+}
+
+/** Tune this client in: radio-off → at the given volume (%); already listening → keep volume, but at least that much. */
+async function applyForcedTune(stationId, volumePercent) {
+  const station = getStation(stationId);
+  if (!station) return null;
+  const minimum = Math.min(1, Math.max(0, (Number(volumePercent) || 0) / 100));
+  const wasOff = !player.stationId;
+  const current = player.inputVolume;
+  if (wasOff || (current < minimum)) await game.settings.set(MODULE_ID, "volume", wasOff ? minimum : Math.max(current, minimum));
+  await player.tune(station.id);
+  return station;
 }
 
 async function onSocket(data) {
   if (!data || game.user.isGM) return;
   if (data.type === "force-tune") {
-    const station = getStation(data.stationId);
-    if (!station) return;
-    const minimum = Math.min(1, Math.max(0, (Number(data.volume) || 0) / 100));
-    const wasOff = !player.stationId;
-    const current = player.inputVolume;
-    if (wasOff || (current < minimum)) await game.settings.set(MODULE_ID, "volume", wasOff ? minimum : Math.max(current, minimum));
-    await player.tune(station.id);
-    ui.notifications.info(t("ForcedNotice", { freq: fmtFreq(station.frequency), name: station.name }));
+    const station = await applyForcedTune(data.stationId, data.volume);
+    if (station) ui.notifications.info(t("ForcedNotice", { freq: fmtFreq(station.frequency), name: station.name }));
   }
   else if (data.type === "force-off") {
     if (player.stationId) await player.tune(null);
@@ -1479,6 +1497,7 @@ const hud = {
           </span>
         </div>` : `
         <div class="radio-hud-head radio-hud-handle" data-tooltip="${esc(t("HudDrag"))}">
+          ${station?.logo ? `<img class="radio-hud-logo" src="${esc(station.logo)}" alt="">` : ""}
           <span class="radio-hud-freq">${freq}<small>FM</small></span>
           <span class="radio-hud-name">${esc(name)}</span>
           <span class="radio-hud-eq">${isPaused() ? `<i class="fa-solid fa-pause radio-hud-pause"></i>` : eq}</span>
@@ -1647,6 +1666,14 @@ function editorHTML(values, isEdit) {
       <label>${esc(t("Field.Color"))}</label>
       <div class="form-fields"><input type="color" name="color" value="${esc(values.color)}"></div>
     </div>
+    <div class="form-group radio-logo-field">
+      <label>${esc(t("Field.Logo"))}</label>
+      <div class="form-fields">
+        <img class="radio-logo-preview" src="${esc(values.logo || "")}" ${values.logo ? "" : "hidden"} alt="">
+        <input type="text" name="logo" value="${esc(values.logo || "")}" placeholder="${esc(t("Field.LogoHint"))}">
+        <button type="button" class="radio-pick-logo" data-radio-pick-logo data-tooltip="${esc(t("Field.LogoBrowse"))}"><i class="fa-solid fa-file-image"></i></button>
+      </div>
+    </div>
     <div class="form-group">
       <label>${esc(t("Field.Hidden"))}</label>
       <div class="form-fields"><input type="checkbox" name="hidden" ${values.hidden ? "checked" : ""}></div>
@@ -1664,6 +1691,37 @@ function editorHTML(values, isEdit) {
   </div>`;
 }
 
+/** Logo picker in the station editor: opens Foundry's file browser (v12 global FilePicker, v13 namespaced). */
+function bindLogoPicker() {
+  const preview = field => {
+    const img = field.closest(".radio-logo-field")?.querySelector(".radio-logo-preview");
+    if (!img) return;
+    img.src = field.value || "";
+    img.hidden = !field.value;
+  };
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-radio-pick-logo]");
+    if (!button) return;
+    event.preventDefault();
+    const input = button.closest(".form-fields")?.querySelector('input[name="logo"]');
+    if (!input) return;
+    const Picker = foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
+    if (!Picker) return;
+    const picker = new Picker({
+      type: "image",
+      current: input.value || "",
+      callback: path => {
+        input.value = path;
+        preview(input);
+      }
+    });
+    picker.render(true);
+  });
+  document.addEventListener("change", event => {
+    if (event.target.matches?.('.radio-logo-field input[name="logo"]')) preview(event.target);
+  });
+}
+
 function readEditor(form) {
   const el = name => form.elements.namedItem(name);
   return {
@@ -1671,6 +1729,7 @@ function readEditor(form) {
     frequency: Number.parseFloat(el("frequency")?.value),
     order: el("order")?.value === "shuffle" ? "shuffle" : "sequential",
     color: el("color")?.value || DEFAULT_COLORS[0],
+    logo: String(el("logo")?.value ?? "").trim(),
     hidden: !!el("hidden")?.checked,
     restart: !!el("restart")?.checked,
     playlists: Array.from(form.querySelectorAll('input[name="playlists"]:checked')).map(i => i.value)
@@ -1695,6 +1754,7 @@ async function openStationEditor(station) {
     frequency: fmtFreq(station.frequency),
     order: station.order,
     color: station.color || DEFAULT_COLORS[0],
+    logo: station.logo || "",
     hidden: !!station.hidden,
     restart: false,
     playlists: station.playlists.slice()
@@ -1703,6 +1763,7 @@ async function openStationEditor(station) {
     frequency: fmtFreq(nextFreeFrequency()),
     order: "sequential",
     color: DEFAULT_COLORS[getStations().length % DEFAULT_COLORS.length],
+    logo: "",
     hidden: false,
     restart: false,
     playlists: []
@@ -1754,6 +1815,7 @@ async function saveStation(existing, data) {
     playlists: data.playlists,
     order: data.order,
     color: data.color,
+    logo: data.logo || "",
     hidden: data.hidden
   });
   if (data.restart) draft.epoch = serverNow();
@@ -1904,6 +1966,8 @@ function addPlaylistButton(app, html) {
 /* -------------------------------------------- */
 
 Hooks.once("init", () => {
+  bindLogoPicker();
+
   game.settings.register(MODULE_ID, "stations", {
     scope: "world",
     config: false,
